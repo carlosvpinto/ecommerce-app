@@ -79,8 +79,9 @@ export async function createStripeCheckout(
         orderId: order.id,
         transactionId: order.transactions[0].id,
       },
-      success_url: `${baseUrl}/?status=success&orderId=${order.id}`,
-      cancel_url: `${baseUrl}/checkout?status=cancelled`,
+        success_url: `${baseUrl}/orders?stripe=success&orderId=${order.id}`,
+        cancel_url: `${baseUrl}/checkout?stripe=cancelled`,
+
     },
     { idempotencyKey }
   );

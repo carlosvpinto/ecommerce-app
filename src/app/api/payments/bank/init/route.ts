@@ -3,6 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getAuthenticatedUser } from "@/modules/auth/server-session";
 import { verifyMercantilPayment } from "@/modules/payments/bank.service";
+import { getUsdToVesRate } from "@/modules/payments/exchange-rate";
+import { sendOrderConfirmationEmails } from "@/lib/email";
 
 const bankCheckoutSchema = z.object({
   items: z
@@ -41,7 +43,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { items, payerPhone, trxDate, reference } = parsed.data;
+    // CAMBIO 1: Se agregaron payerName y payerEmail a la desestructuración
+    const { items, payerName, payerEmail, payerPhone, trxDate, reference } =
+      parsed.data;
 
     // 1. Obtener productos y calcular total real desde la BD
     const productIds = items.map((i) => i.productId);
@@ -71,9 +75,12 @@ export async function POST(req: NextRequest) {
       };
     });
 
-    // 2. Consultar Banco Mercantil
+    // 2. Convertir USD -> VES usando la tasa BCV en tiempo real y consultar Banco Mercantil
+    const { rate } = await getUsdToVesRate();
+    const amountInVes = Number((totalAmount * rate).toFixed(2));
+
     const verification = await verifyMercantilPayment({
-      amount: totalAmount,
+      amount: amountInVes,
       trxDate,
       reference,
       originPhone: payerPhone,
@@ -83,7 +90,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         approved: false,
         message: verification.message,
-        debug: { reference, trxDate, amount: totalAmount },
+        debug: { reference, trxDate, amount: amountInVes, rate },
       });
     }
 
@@ -104,6 +111,7 @@ export async function POST(req: NextRequest) {
               externalRef: verification.bankReference || reference,
               amount: totalAmount,
               status: "COMPLETED",
+              idempotencyKey: `mercantil_${verification.bankReference || reference}_${trxDate}`,
             },
           },
         },
@@ -119,6 +127,31 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
+    // 4. Enviar correos de confirmación al cliente y al administrador
+    try {
+      await sendOrderConfirmationEmails({
+        orderId: order.id,
+        customerName: payerName || user.name || "Cliente",
+        customerEmail: payerEmail || user.email,
+        paymentMethod: "MERCANTIL_PM",
+        reference: verification.bankReference || reference,
+        totalUsd: totalAmount,
+        totalVes: amountInVes,
+        exchangeRate: rate,
+        items: orderItemsData.map((item) => {
+          // CAMBIO 2: Se cambió 'products' por 'dbProducts'
+          const prod = dbProducts.find((p) => p.id === item.productId);
+          return {
+            name: prod?.name || "Producto",
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+          };
+        }),
+      });
+    } catch (emailError) {
+      console.error("Error enviando correos de confirmación:", emailError);
+    }
+
     return NextResponse.json({
       approved: true,
       orderId: order.id,
@@ -126,6 +159,28 @@ export async function POST(req: NextRequest) {
       message: verification.message,
     });
   } catch (error: unknown) {
+    // CAMBIO 3: Manejar error P2002 de Prisma cuando la referencia de Pago Móvil ya fue usada
+
+        // CAMBIO 3: Manejar error P2002 de Prisma cuando la referencia de Pago Móvil ya fue usada
+    if (
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error as { code: string }).code === "P2002"
+    ) {
+      const msg =
+        "Esta referencia de Pago Móvil ya fue utilizada en una compra anterior. Si acabas de realizar un nuevo pago, verifica los últimos 6 dígitos.";
+      return NextResponse.json(
+        {
+          approved: false,
+          error: msg,
+          message: msg,
+        },
+        { status: 409 }
+      );
+    }
+
+
     return NextResponse.json(
       {
         error:

@@ -82,6 +82,15 @@ export async function verifyMercantilPayment(
     },
   };
 
+        console.log("=== PAYLOAD MERCANTIL (SIN CIFRAR) ===", {
+        amount: formattedAmount,
+        trx_date: input.trxDate,
+        payment_reference: cleanRef,
+        originPhone,
+        destPhone,
+        });
+
+
   try {
     const response = await fetch(apiUrl, {
       method: "POST",
@@ -93,6 +102,10 @@ export async function verifyMercantilPayment(
     });
 
     const data = await response.json();
+
+      
+    console.log("=== RESPUESTA MERCANTIL ===", JSON.stringify(data, null, 2));
+
 
     // La API de Mercantil devuelve transaction_list con los pagos encontrados
     const list = data?.transaction_list;

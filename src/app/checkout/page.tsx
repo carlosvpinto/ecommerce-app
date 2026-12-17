@@ -7,7 +7,6 @@ import { auth } from "@/lib/firebase/client";
 import { Navbar } from "@/components/layout/Navbar";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { formatUsd, formatVes } from "@/lib/format";
-
 import {
   CreditCard,
   Building2,
@@ -31,6 +30,9 @@ export default function CheckoutPage() {
   const { items, removeItem, updateQuantity, totalAmount, clearCart } = useCartStore();
   const [method, setMethod] = useState<"STRIPE" | "BANK">("BANK");
   const [loading, setLoading] = useState(false);
+
+  // CAMBIO 1: paymentError movido AQUÍ dentro de CheckoutPage()
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
   // Campos de Pago Móvil Mercantil
   const [payerName, setPayerName] = useState("");
@@ -67,7 +69,6 @@ export default function CheckoutPage() {
     return () => unsubscribe();
   }, []);
 
-
   const totalVes = exchangeRate ? totalAmount() * exchangeRate : null;
 
   // Modales y Toast
@@ -90,14 +91,13 @@ export default function CheckoutPage() {
     quantity: i.quantity,
   }));
 
-    const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
 
   const handleCopyField = async (label: string, value: string) => {
     await navigator.clipboard.writeText(value);
     setCopiedField(label);
     setTimeout(() => setCopiedField(null), 1500);
   };
-
 
   const handleCopyPaymentData = async () => {
     const montoText =
@@ -115,7 +115,6 @@ export default function CheckoutPage() {
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-
 
   const handleStripeCheckout = async () => {
     setLoading(true);
@@ -138,6 +137,9 @@ export default function CheckoutPage() {
   const handleBankCheckout = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    // CAMBIO 2: Limpiar el error previo antes de consultar de nuevo
+    setPaymentError(null);
+
     try {
       const res = await fetch("/api/payments/bank/init", {
         method: "POST",
@@ -155,8 +157,14 @@ export default function CheckoutPage() {
 
       const data = await res.json();
 
+      // Manejar errores HTTP (como 409 referencia duplicada o 500) sin usar alert()
       if (!res.ok) {
-        throw new Error(data.error || "Error validando el pago");
+        setPaymentError(
+          data.message ||
+            data.error ||
+            "No pudimos validar tu pago. Verifica los datos e intenta nuevamente."
+        );
+        return;
       }
 
       if (data.approved) {
@@ -171,12 +179,14 @@ export default function CheckoutPage() {
           open: true,
           ref: reference,
           date: trxDate,
-          amount: totalAmount().toFixed(2),
+          amount: totalVes !== null ? totalVes.toFixed(2) : totalAmount().toFixed(2),
           message: data.message || "El banco no encontró coincidencias.",
         });
       }
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Error inesperado");
+      setPaymentError(
+        err instanceof Error ? err.message : "Ocurrió un error inesperado al validar el pago."
+      );
     } finally {
       setLoading(false);
     }
@@ -209,7 +219,7 @@ export default function CheckoutPage() {
           </div>
         ) : (
           <div className="grid gap-8 lg:grid-cols-2">
-                      {/* Resumen del Carrito */}
+            {/* Resumen del Carrito */}
             <div className="rounded-xl border bg-white p-6 shadow-sm h-fit">
               <h2 className="mb-4 font-semibold text-slate-900">Resumen de Orden</h2>
               <div className="space-y-4">
@@ -269,7 +279,6 @@ export default function CheckoutPage() {
               </div>
             </div>
 
-
             {/* Selector de Pasarela */}
             <div className="rounded-xl border bg-white p-6 shadow-sm">
               <h2 className="mb-4 font-semibold text-slate-900">Método de Pago</h2>
@@ -311,7 +320,7 @@ export default function CheckoutPage() {
                 </button>
               ) : (
                 <div className="space-y-4">
-                             {/* Caja de datos bancarios */}
+                  {/* Caja de datos bancarios */}
                   <div className="rounded-xl border bg-slate-50 p-4 text-sm">
                     <div className="space-y-2 text-slate-700">
                       {/* Banco */}
@@ -420,7 +429,6 @@ export default function CheckoutPage() {
                     </button>
                   </div>
 
-
                   {/* Formulario Pago Móvil */}
                   <form onSubmit={handleBankCheckout} className="space-y-3">
                     <div>
@@ -438,28 +446,26 @@ export default function CheckoutPage() {
                     </div>
 
                     <div>
-                        
-                        <div className="mb-1 flex items-center justify-between">
-                            <label className="block text-xs font-bold uppercase text-slate-600">
-                            Fecha de la Transacción
-                            </label>
-                            <button
-                            type="button"
-                            onClick={() => setTrxDate(new Date().toISOString().split("T")[0])}
-                            className="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700 hover:bg-slate-300"
-                            >
-                            Hoy
-                            </button>
-                        </div>
-                        <input
-                            type="date"
-                            required
-                            value={trxDate}
-                            onChange={(e) => setTrxDate(e.target.value)}
-                            className="w-full rounded-lg border px-3 py-2 text-sm"
-                        />
-                        </div>
-
+                      <div className="mb-1 flex items-center justify-between">
+                        <label className="block text-xs font-bold uppercase text-slate-600">
+                          Fecha de la Transacción
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setTrxDate(new Date().toISOString().split("T")[0])}
+                          className="rounded bg-slate-200 px-2 py-0.5 text-[10px] font-bold uppercase text-slate-700 hover:bg-slate-300"
+                        >
+                          Hoy
+                        </button>
+                      </div>
+                      <input
+                        type="date"
+                        required
+                        value={trxDate}
+                        onChange={(e) => setTrxDate(e.target.value)}
+                        className="w-full rounded-lg border px-3 py-2 text-sm"
+                      />
+                    </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
@@ -518,15 +524,14 @@ export default function CheckoutPage() {
                     </div>
 
                     <div className="border-t pt-3">
-                    <div className="mb-2 rounded-lg bg-slate-100 p-2 text-center text-xs font-bold text-slate-700">
+                      <div className="mb-2 rounded-lg bg-slate-100 p-2 text-center text-xs font-bold text-slate-700">
                         Monto a transferir:{" "}
                         <span className="text-slate-900">
-                            {totalVes !== null
+                          {totalVes !== null
                             ? `Bs. ${totalVes.toFixed(2)} (Tasa: ${exchangeRate?.toFixed(2)})`
                             : `$${totalAmount().toFixed(2)} USD`}
                         </span>
-                        
-                    </div>
+                      </div>
 
                       <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
                         Referencia (últimos 6 dígitos)
@@ -541,6 +546,14 @@ export default function CheckoutPage() {
                         className="w-full rounded-lg border px-3 py-2.5 text-center font-mono text-lg tracking-widest"
                       />
                     </div>
+
+                    {/* CAMBIO 3: Banner profesional de error integrado encima del botón */}
+                    {paymentError && (
+                      <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <p className="font-semibold">No se pudo confirmar el pago</p>
+                        <p className="mt-0.5 text-xs text-red-600">{paymentError}</p>
+                      </div>
+                    )}
 
                     <button
                       disabled={loading}
