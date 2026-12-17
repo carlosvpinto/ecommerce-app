@@ -1,0 +1,69 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { getAuthenticatedUser } from "@/modules/auth/server-session";
+
+export async function GET() {
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) {
+      return NextResponse.json(
+        { error: "Debes iniciar sesión para ver tus compras." },
+        { status: 401 }
+      );
+    }
+
+    const orders = await db.order.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                name: true,
+                imageUrl: true,
+                slug: true,
+              },
+            },
+          },
+        },
+        transactions: {
+          select: {
+            provider: true,
+            externalRef: true,
+            status: true,
+          },
+        },
+      },
+    });
+
+    const formatted = orders.map((order) => ({
+      id: order.id,
+      status: order.status,
+      totalAmount: Number(order.totalAmount),
+      currency: order.currency,
+      createdAt: order.createdAt.toISOString(),
+      items: order.items.map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        unitPrice: Number(item.unitPrice),
+        productName: item.product.name,
+        productImage: item.product.imageUrl,
+      })),
+      transaction: order.transactions[0] || null,
+    }));
+
+    return NextResponse.json({ orders: formatted });
+  } catch (error: unknown) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : "Error cargando tus compras.",
+      },
+      { status: 500 }
+    );
+  }
+}

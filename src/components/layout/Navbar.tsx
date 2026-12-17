@@ -42,6 +42,13 @@ export function Navbar() {
             )}
           </Link>
 
+            <Link
+            href="/orders"
+            className="rounded-lg border px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+            >
+            Mis Compras
+            </Link>
+
           {user ? (
             <div className="flex items-center gap-3">
               <span className="hidden text-sm text-slate-600 sm:inline">
