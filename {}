@@ -1,0 +1,31 @@
+[1] [eval]:1
+[1] setTimeout(() =, 2000)
+[1]             ^
+[1] Parenthesized expression cannot be empty
+[1] 
+[1] SyntaxError: Unexpected token ')'
+[1]     at makeContextifyScript (node:internal/vm:194:14)
+[1]     at compileScript (node:internal/process/execution:388:10)
+[1]     at evalTypeScript (node:internal/process/execution:260:22)
+[1]     at node:internal/main/eval_string:71:3
+[1] 
+[1] Node.js v25.2.1
+[1] node -e "setTimeout(() =, 2000)" && open-cli http://localhost:3000 exited with code 1
+[0] ▲ Next.js 16.5.2 (Turbopack)
+[0] - Local:         http://localhost:3000
+[0] - Network:       http://192.168.56.1:3000
+[0] - Environments: .env.local, .env
+[0] ✓ Ready in 1372ms
+[0] ⚠ Warning: Next.js ignored package-lock.json in E:\ because it is outside the current Git repository (E:\ecommerce-app).
+[0]  To use this directory, set `turbopack.root` in your Next.js config.
+[0] 
+[0] ✓ Running next.config.ts took 73ms
+[0] - Cache Components enabled
+[0] - Partial Prefetching enabled
+[0] 
+[0]  GET /admin 200 in 779ms (next.js: 341ms, application-code: 438ms)
+[0] The `fromJSON` method is deprecated. Please use the `JWT` constructor instead. For more details, see https://cloud.google.com/docs/authentication/external/externally-sourced-credentials.
+[0]  GET /api/admin/products 403 in 2.1s (next.js: 158ms, application-code: 1915ms)
+[0]  GET /api/admin/products 403 in 188ms (next.js: 3ms, application-code: 185ms)
+[0] [?25h
+[0] next dev exited with code 0

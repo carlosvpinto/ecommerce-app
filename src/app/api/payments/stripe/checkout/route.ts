@@ -1,0 +1,36 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { getAuthenticatedUser } from "@/modules/auth/server-session";
+import { createStripeCheckout } from "@/modules/payments/stripe.service";
+
+const checkoutSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        quantity: z.number().int().positive(),
+      })
+    )
+    .min(1, "El carrito no puede estar vacío"),
+});
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getAuthenticatedUser();
+    if (!user) {
+      return NextResponse.json({ error: "Debes iniciar sesión" }, { status: 401 });
+    }
+
+    const body = await req.json();
+    const parsed = checkoutSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+    }
+
+    const result = await createStripeCheckout(user.id, parsed.data.items, req.nextUrl.origin);
+    return NextResponse.json(result, { status: 200 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Error creando checkout";
+    return NextResponse.json({ error: message }, { status: 400 });
+  }
+}
