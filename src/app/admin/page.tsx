@@ -17,6 +17,11 @@ import {
   Image as ImageIcon,
   ShoppingBag,
   DollarSign,
+  Truck,
+  MapPin,
+  Copy,
+  CheckCircle2,
+  Send,
 } from "lucide-react";
 
 interface Product {
@@ -31,9 +36,23 @@ interface Product {
   active: boolean;
 }
 
+interface ShippingInfo {
+  name: string | null;
+  phone: string | null;
+  state: string | null;
+  city: string | null;
+  address: string | null;
+  notes: string | null;
+}
+
 interface AdminOrder {
   id: string;
   status: string;
+  shippingStatus: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  shippingAdminNote: string | null;
+  shipping: ShippingInfo | null;
   totalAmount: number;
   currency: string;
   createdAt: string;
@@ -54,6 +73,16 @@ const EMPTY_SLOTS: ImageSlot[] = [
   { file: null, preview: null, existingUrl: null },
 ];
 
+const SHIPPING_STATUS_LABELS: Record<string, { label: string; badge: string }> = {
+  PENDING: { label: "Por preparar", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  PREPARING: { label: "Preparando", badge: "bg-indigo-50 text-indigo-700 border-indigo-200" },
+  SHIPPED: { label: "Enviado", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  DELIVERED: { label: "Entregado", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  CANCELLED: { label: "Cancelado", badge: "bg-red-50 text-red-700 border-red-200" },
+};
+
+const COURIER_PRESETS = ["MRW", "Zoom", "Tealca", "Delivery"];
+
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<"PRODUCTS" | "ORDERS">("PRODUCTS");
   const [products, setProducts] = useState<Product[]>([]);
@@ -70,6 +99,18 @@ export default function AdminDashboardPage() {
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("10");
   const [imageSlots, setImageSlots] = useState<ImageSlot[]>(EMPTY_SLOTS);
+
+  // Gestión de envío (modal)
+  const [managingOrder, setManagingOrder] = useState<AdminOrder | null>(null);
+  const [shipFormStatus, setShipFormStatus] = useState("PENDING");
+  const [orderFormStatus, setOrderFormStatus] = useState("PAID");
+  const [shipFormCarrier, setShipFormCarrier] = useState("");
+  const [shipFormTracking, setShipFormTracking] = useState("");
+  const [shipFormNote, setShipFormNote] = useState("");
+  const [notifyCustomer, setNotifyCustomer] = useState(true);
+  const [savingShipping, setSavingShipping] = useState(false);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const fetchData = async () => {
     setLoading(true);
@@ -96,6 +137,11 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     fetchData();
   }, []);
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3500);
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -258,15 +304,108 @@ export default function AdminDashboardPage() {
     const res = await fetch("/api/admin/orders", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ orderId, status: newStatus }),
+      body: JSON.stringify({ orderId, status: newStatus, notifyCustomer: true }),
     });
     if (res.ok) {
+      const data = await res.json();
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                status: data.status,
+                shippingStatus: data.shippingStatus || o.shippingStatus,
+              }
+            : o
+        )
+      );
+      showToast(
+        data.emailSent
+          ? "Estado actualizado y correo enviado al comprador."
+          : "Estado actualizado."
       );
     } else {
       alert("No se pudo actualizar el estado de la orden.");
     }
+  };
+
+  const openShippingManager = (order: AdminOrder) => {
+    setManagingOrder(order);
+    setOrderFormStatus(order.status);
+    setShipFormStatus(order.shippingStatus || "PENDING");
+    setShipFormCarrier(order.carrier || "");
+    setShipFormTracking(order.trackingNumber || "");
+    setShipFormNote(order.shippingAdminNote || "");
+    setNotifyCustomer(true);
+  };
+
+  const handleSaveShippingModal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!managingOrder) return;
+    setSavingShipping(true);
+
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: managingOrder.id,
+          status: orderFormStatus,
+          shippingStatus: shipFormStatus,
+          carrier: shipFormCarrier.trim() || null,
+          trackingNumber: shipFormTracking.trim() || null,
+          shippingAdminNote: shipFormNote.trim() || null,
+          notifyCustomer,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Error actualizando envío");
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === managingOrder.id
+            ? {
+                ...o,
+                status: data.status,
+                shippingStatus: data.shippingStatus,
+                carrier: data.carrier,
+                trackingNumber: data.trackingNumber,
+                shippingAdminNote: data.shippingAdminNote,
+              }
+            : o
+        )
+      );
+
+      setManagingOrder(null);
+      showToast(
+        data.emailSent
+          ? "Envío actualizado y notificación enviada al comprador."
+          : "Envío actualizado correctamente."
+      );
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Error inesperado");
+    } finally {
+      setSavingShipping(false);
+    }
+  };
+
+  const handleCopyAddress = async (order: AdminOrder) => {
+    if (!order.shipping) return;
+    const lines = [
+      `Orden #${order.id.slice(-8)}`,
+      `Recibe: ${order.shipping.name || order.user.name || ""}`,
+      `Teléfono: ${order.shipping.phone || ""}`,
+      `Destino: ${[order.shipping.city, order.shipping.state].filter(Boolean).join(", ")}`,
+      `Dirección: ${order.shipping.address || ""}`,
+      order.shipping.notes ? `Referencia: ${order.shipping.notes}` : "",
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    await navigator.clipboard.writeText(lines);
+    setCopiedOrderId(order.id);
+    setTimeout(() => setCopiedOrderId(null), 1500);
   };
 
   const totalRevenue = orders
@@ -274,21 +413,37 @@ export default function AdminDashboardPage() {
     .reduce((sum, o) => sum + o.totalAmount, 0);
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-50/50 via-slate-50 to-slate-50">
       <Navbar />
       <main className="mx-auto max-w-6xl px-4 py-10">
+        {toastMsg && (
+          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-xl">
+            <CheckCircle2 className="h-4 w-4" />
+            {toastMsg}
+          </div>
+        )}
+
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <Package className="h-6 w-6 text-slate-900" />
-            <h1 className="text-2xl font-bold text-slate-900">Panel de Administración</h1>
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-slate-950 to-indigo-700 text-white shadow-sm">
+              <Package className="h-5 w-5" />
+            </span>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+                Panel de Administración
+              </h1>
+              <p className="text-xs text-slate-500">
+                Gestiona inventario, envíos y notificaciones al comprador
+              </p>
+            </div>
           </div>
 
-          <div className="flex rounded-lg border bg-white p-1 shadow-sm">
+          <div className="flex rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm">
             <button
               onClick={() => setActiveTab("PRODUCTS")}
-              className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
                 activeTab === "PRODUCTS"
-                  ? "bg-slate-900 text-white"
+                  ? "bg-slate-950 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
@@ -297,14 +452,14 @@ export default function AdminDashboardPage() {
             </button>
             <button
               onClick={() => setActiveTab("ORDERS")}
-              className={`flex items-center gap-2 rounded-md px-4 py-1.5 text-sm font-medium transition ${
+              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
                 activeTab === "ORDERS"
-                  ? "bg-slate-900 text-white"
+                  ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
               <ShoppingBag className="h-4 w-4" />
-              Ventas ({orders.length})
+              Ventas y Envíos ({orders.length})
             </button>
           </div>
         </div>
@@ -312,23 +467,23 @@ export default function AdminDashboardPage() {
         {loading ? (
           <p className="text-slate-500">Verificando permisos y cargando datos...</p>
         ) : unauthorized ? (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-red-700">
+          <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
             Acceso denegado. Inicia sesión con el correo configurado en{" "}
             <code className="font-mono">ADMIN_EMAILS</code>.
           </div>
         ) : activeTab === "PRODUCTS" ? (
           <div className="grid gap-8 lg:grid-cols-3">
             {/* Formulario */}
-            <div className="rounded-xl border bg-white p-6 shadow-sm lg:col-span-1">
+            <div className="h-fit rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-1">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-semibold text-slate-900">
+                <h2 className="text-lg font-semibold text-slate-950">
                   {editingId ? "Editar Producto" : "Nuevo Producto"}
                 </h2>
                 {editingId && (
                   <button
                     type="button"
                     onClick={resetForm}
-                    className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-200"
+                    className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 transition hover:bg-slate-200"
                   >
                     <X className="h-3.5 w-3.5" />
                     Cancelar
@@ -345,7 +500,7 @@ export default function AdminDashboardPage() {
                     {imageSlots.map((slot, index) => (
                       <div key={index} className="relative">
                         {slot.preview ? (
-                          <div className="group relative h-24 w-full overflow-hidden rounded-lg border bg-white">
+                          <div className="group relative h-24 w-full overflow-hidden rounded-xl border border-slate-200 bg-white">
                             <img
                               src={slot.preview}
                               alt={`Foto ${index + 1}`}
@@ -355,18 +510,18 @@ export default function AdminDashboardPage() {
                               type="button"
                               onClick={() => removeSlotImage(index)}
                               title="Quitar imagen"
-                              className="absolute right-1 top-1 rounded-full bg-black/70 p-1 text-white hover:bg-red-600"
+                              className="absolute right-1 top-1 rounded-full bg-slate-950/75 p-1 text-white transition hover:bg-red-600"
                             >
                               <X className="h-3 w-3" />
                             </button>
                             {index === 0 && (
-                              <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[9px] text-white">
+                              <span className="absolute bottom-1 left-1 rounded bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-medium text-white">
                                 Principal
                               </span>
                             )}
                           </div>
                         ) : (
-                          <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-slate-300 bg-slate-50 p-2 text-center text-slate-500 transition hover:border-slate-400 hover:bg-slate-100">
+                          <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-2 text-center text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-600">
                             <Upload className="mb-1 h-4 w-4" />
                             <span className="text-[10px] font-medium">
                               {index === 0 ? "Foto 1 *" : `Foto ${index + 1}`}
@@ -391,24 +546,28 @@ export default function AdminDashboardPage() {
                     placeholder="Ej. Cafetera Espresso Digital"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>
 
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-slate-700">Descripción</label>
+                  <label className="mb-1 block text-xs font-medium text-slate-700">
+                    Descripción
+                  </label>
                   <textarea
                     rows={2}
                     placeholder="Características principales..."
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    className="w-full rounded-lg border px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Precio (USD) *</label>
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      Precio (USD) *
+                    </label>
                     <input
                       required
                       type="number"
@@ -417,7 +576,7 @@ export default function AdminDashboardPage() {
                       placeholder="49.99"
                       value={price}
                       onChange={(e) => setPrice(e.target.value)}
-                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                     />
                   </div>
                   <div>
@@ -428,7 +587,7 @@ export default function AdminDashboardPage() {
                       min="0"
                       value={stock}
                       onChange={(e) => setStock(e.target.value)}
-                      className="w-full rounded-lg border px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                     />
                   </div>
                 </div>
@@ -436,10 +595,10 @@ export default function AdminDashboardPage() {
                 <button
                   disabled={saving}
                   type="submit"
-                  className={`flex w-full items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-medium text-white disabled:opacity-50 ${
+                  className={`flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-semibold text-white shadow-sm transition disabled:opacity-50 ${
                     editingId
-                      ? "bg-indigo-600 hover:bg-indigo-700"
-                      : "bg-slate-900 hover:bg-slate-800"
+                      ? "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700"
+                      : "bg-slate-950 hover:bg-indigo-600"
                   }`}
                 >
                   {editingId ? <Save className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
@@ -453,8 +612,8 @@ export default function AdminDashboardPage() {
             </div>
 
             {/* Tabla de Inventario */}
-            <div className="rounded-xl border bg-white p-6 shadow-sm lg:col-span-2">
-              <h2 className="mb-4 text-lg font-semibold text-slate-900">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-2">
+              <h2 className="mb-4 text-lg font-semibold text-slate-950">
                 Inventario ({products.length})
               </h2>
 
@@ -465,7 +624,7 @@ export default function AdminDashboardPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b text-xs uppercase text-slate-500">
+                    <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="pb-3">Producto</th>
                         <th className="pb-3">Precio</th>
@@ -474,13 +633,15 @@ export default function AdminDashboardPage() {
                         <th className="pb-3 text-right">Acciones</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y">
+                    <tbody className="divide-y divide-slate-100">
                       {products.map((p) => {
                         const photoCount = p.images?.length || (p.imageUrl ? 1 : 0);
                         return (
                           <tr
                             key={p.id}
-                            className={editingId === p.id ? "bg-indigo-50/50" : undefined}
+                            className={`transition hover:bg-slate-50/80 ${
+                              editingId === p.id ? "bg-indigo-50/60" : ""
+                            }`}
                           >
                             <td className="py-3">
                               <div className="flex items-center gap-3">
@@ -488,28 +649,30 @@ export default function AdminDashboardPage() {
                                   <img
                                     src={p.imageUrl}
                                     alt={p.name}
-                                    className="h-10 w-10 rounded-lg border bg-white object-contain p-0.5"
+                                    className="h-10 w-10 rounded-xl border border-slate-200 bg-white object-contain p-0.5"
                                   />
                                 ) : (
-                                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-100 text-slate-400">
+                                  <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
                                     <ImageIcon className="h-4 w-4" />
                                   </div>
                                 )}
                                 <div>
-                                  <p className="font-medium text-slate-900">{p.name}</p>
+                                  <p className="font-medium text-slate-950">{p.name}</p>
                                   <p className="text-xs text-slate-400">
                                     {photoCount} {photoCount === 1 ? "foto" : "fotos"}
                                   </p>
                                 </div>
                               </div>
                             </td>
-                            <td className="py-3">${p.price.toFixed(2)}</td>
-                            <td className="py-3">{p.stock} uds.</td>
+                            <td className="py-3 font-medium text-slate-900">
+                              ${p.price.toFixed(2)}
+                            </td>
+                            <td className="py-3 text-slate-700">{p.stock} uds.</td>
                             <td className="py-3">
                               <span
-                                className={`rounded-full px-2 py-0.5 text-xs font-medium ${
+                                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                                   p.active
-                                    ? "bg-emerald-100 text-emerald-700"
+                                    ? "bg-emerald-50 text-emerald-700"
                                     : "bg-slate-100 text-slate-600"
                                 }`}
                               >
@@ -521,14 +684,14 @@ export default function AdminDashboardPage() {
                                 <button
                                   onClick={() => startEditing(p)}
                                   title="Editar producto"
-                                  className="rounded p-1.5 text-indigo-600 hover:bg-indigo-50"
+                                  className="rounded-lg p-1.5 text-indigo-600 transition hover:bg-indigo-50"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
                                 <button
                                   onClick={() => toggleActive(p)}
                                   title={p.active ? "Ocultar de tienda" : "Mostrar en tienda"}
-                                  className="rounded p-1.5 text-slate-600 hover:bg-slate-100"
+                                  className="rounded-lg p-1.5 text-slate-600 transition hover:bg-slate-100"
                                 >
                                   {p.active ? (
                                     <EyeOff className="h-4 w-4" />
@@ -539,7 +702,7 @@ export default function AdminDashboardPage() {
                                 <button
                                   onClick={() => handleDelete(p.id)}
                                   title="Eliminar"
-                                  className="rounded p-1.5 text-red-500 hover:bg-red-50"
+                                  className="rounded-lg p-1.5 text-red-500 transition hover:bg-red-50"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -555,40 +718,52 @@ export default function AdminDashboardPage() {
             </div>
           </div>
         ) : (
-          /* Pestaña de Ventas / Órdenes */
+          /* Pestaña de Ventas / Órdenes y Envíos */
           <div className="space-y-6">
             {/* Tarjetas de Resumen */}
             <div className="grid gap-4 sm:grid-cols-3">
-              <div className="rounded-xl border bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs font-medium uppercase">Ingresos Confirmados</span>
-                  <DollarSign className="h-4 w-4 text-emerald-600" />
+                  <span className="text-xs font-semibold uppercase">Ingresos Confirmados</span>
+                  <span className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
+                    <DollarSign className="h-4 w-4" />
+                  </span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
+                <p className="mt-2 text-2xl font-bold text-slate-950">
                   ${totalRevenue.toFixed(2)}
                 </p>
               </div>
-              <div className="rounded-xl border bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs font-medium uppercase">Total de Órdenes</span>
-                  <ShoppingBag className="h-4 w-4 text-indigo-600" />
+                  <span className="text-xs font-semibold uppercase">Total de Órdenes</span>
+                  <span className="rounded-lg bg-indigo-50 p-2 text-indigo-600">
+                    <ShoppingBag className="h-4 w-4" />
+                  </span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">{orders.length}</p>
+                <p className="mt-2 text-2xl font-bold text-slate-950">{orders.length}</p>
               </div>
-              <div className="rounded-xl border bg-white p-5 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
                 <div className="flex items-center justify-between text-slate-500">
-                  <span className="text-xs font-medium uppercase">Productos Activos</span>
-                  <Package className="h-4 w-4 text-slate-600" />
+                  <span className="text-xs font-semibold uppercase">Por Despachar</span>
+                  <span className="rounded-lg bg-amber-50 p-2 text-amber-600">
+                    <Truck className="h-4 w-4" />
+                  </span>
                 </div>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
-                  {products.filter((p) => p.active).length}
+                <p className="mt-2 text-2xl font-bold text-slate-950">
+                  {
+                    orders.filter(
+                      (o) =>
+                        o.status === "PAID" &&
+                        ["PENDING", "PREPARING"].includes(o.shippingStatus)
+                    ).length
+                  }
                 </p>
               </div>
             </div>
 
             {/* Tabla de Órdenes */}
-            <div className="rounded-xl border bg-white p-6 shadow-sm">
-              <h2 className="mb-4 text-lg font-semibold text-slate-900">
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <h2 className="mb-4 text-lg font-semibold text-slate-950">
                 Órdenes Recibidas ({orders.length})
               </h2>
 
@@ -599,36 +774,77 @@ export default function AdminDashboardPage() {
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b text-xs uppercase text-slate-500">
+                    <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                       <tr>
                         <th className="pb-3">Orden</th>
                         <th className="pb-3">Cliente</th>
+                        <th className="pb-3">Dirección de Envío</th>
                         <th className="pb-3">Productos</th>
                         <th className="pb-3">Pago</th>
-                        <th className="pb-3">Total</th>
                         <th className="pb-3">Estado</th>
+                        <th className="pb-3 text-right">Envío</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y">
+                    <tbody className="divide-y divide-slate-100">
                       {orders.map((order) => {
                         const tx = order.transactions[0];
+                        const shipInfo =
+                          SHIPPING_STATUS_LABELS[order.shippingStatus] || {
+                            label: order.shippingStatus,
+                            badge: "bg-slate-100 text-slate-700 border-slate-200",
+                          };
+
                         return (
-                          <tr key={order.id}>
-                            <td className="py-3">
-                              <p className="font-mono text-xs font-medium text-slate-900">
+                          <tr key={order.id} className="align-top transition hover:bg-slate-50/80">
+                            <td className="py-3.5">
+                              <p className="font-mono text-xs font-semibold text-slate-950">
                                 #{order.id.slice(-8)}
                               </p>
                               <p className="text-[11px] text-slate-400">
                                 {new Date(order.createdAt).toLocaleDateString()}
                               </p>
+                              <p className="mt-1 font-semibold text-slate-900">
+                                ${order.totalAmount.toFixed(2)}
+                              </p>
                             </td>
-                            <td className="py-3">
-                              <p className="font-medium text-slate-900">
+                            <td className="py-3.5">
+                              <p className="font-medium text-slate-950">
                                 {order.user.name || "Cliente"}
                               </p>
                               <p className="text-xs text-slate-500">{order.user.email}</p>
                             </td>
-                            <td className="py-3">
+                            <td className="py-3.5 max-w-[230px]">
+                              {order.shipping?.address ? (
+                                <div className="space-y-0.5 text-xs text-slate-600">
+                                  <div className="flex items-center gap-1 font-semibold text-slate-900">
+                                    <MapPin className="h-3 w-3 shrink-0 text-indigo-600" />
+                                    <span className="truncate">{order.shipping.name}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopyAddress(order)}
+                                      title="Copiar dirección completa"
+                                      className="ml-1 rounded p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-800"
+                                    >
+                                      {copiedOrderId === order.id ? (
+                                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="h-3.5 w-3.5" />
+                                      )}
+                                    </button>
+                                  </div>
+                                  <p>{order.shipping.phone}</p>
+                                  <p className="line-clamp-2 text-slate-700">
+                                    {order.shipping.address}
+                                  </p>
+                                  <p className="font-medium text-indigo-700">
+                                    {order.shipping.city}, {order.shipping.state}
+                                  </p>
+                                </div>
+                              ) : (
+                                <span className="text-xs text-slate-400">Sin dirección</span>
+                              )}
+                            </td>
+                            <td className="py-3.5">
                               <ul className="space-y-0.5 text-xs text-slate-700">
                                 {order.items.map((item) => (
                                   <li key={item.id}>
@@ -637,12 +853,12 @@ export default function AdminDashboardPage() {
                                 ))}
                               </ul>
                             </td>
-                            <td className="py-3 text-xs">
+                            <td className="py-3.5 text-xs">
                               {tx ? (
                                 <>
                                   <p className="font-medium text-slate-800">{tx.provider}</p>
                                   {tx.externalRef && (
-                                    <p className="font-mono text-[11px] text-slate-500">
+                                    <p className="max-w-[110px] truncate font-mono text-[11px] text-slate-500">
                                       {tx.externalRef}
                                     </p>
                                   )}
@@ -651,14 +867,11 @@ export default function AdminDashboardPage() {
                                 <span className="text-slate-400">Sin registro</span>
                               )}
                             </td>
-                            <td className="py-3 font-semibold text-slate-900">
-                              ${order.totalAmount.toFixed(2)}
-                            </td>
-                            <td className="py-3">
+                            <td className="py-3.5">
                               <select
                                 value={order.status}
                                 onChange={(e) => handleStatusChange(order.id, e.target.value)}
-                                className="rounded-lg border px-2 py-1 text-xs font-medium text-slate-700"
+                                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 outline-none transition focus:border-indigo-500"
                               >
                                 <option value="PENDING">PENDING</option>
                                 <option value="PAID">PAID</option>
@@ -666,6 +879,29 @@ export default function AdminDashboardPage() {
                                 <option value="DELIVERED">DELIVERED</option>
                                 <option value="CANCELLED">CANCELLED</option>
                               </select>
+                            </td>
+                            <td className="py-3.5 text-right">
+                              <div className="flex flex-col items-end gap-1.5">
+                                <span
+                                  className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${shipInfo.badge}`}
+                                >
+                                  {shipInfo.label}
+                                </span>
+                                {order.trackingNumber && (
+                                  <span className="font-mono text-[10px] text-slate-500">
+                                    {order.carrier ? `${order.carrier}: ` : ""}
+                                    {order.trackingNumber}
+                                  </span>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => openShippingManager(order)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100"
+                                >
+                                  <Truck className="h-3.5 w-3.5" />
+                                  Gestionar
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -678,6 +914,162 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </main>
+
+      {/* Modal de Gestión de Envío y Notificación */}
+      {managingOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-lg font-bold text-slate-950">
+                  Gestionar Envío #{managingOrder.id.slice(-8)}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Comprador: {managingOrder.user.name || managingOrder.user.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setManagingOrder(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {managingOrder.shipping?.address && (
+              <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+                <p className="font-semibold text-slate-900">
+                  {managingOrder.shipping.name} — {managingOrder.shipping.phone}
+                </p>
+                <p className="mt-0.5">{managingOrder.shipping.address}</p>
+                <p className="font-medium text-indigo-700">
+                  {managingOrder.shipping.city}, {managingOrder.shipping.state}
+                </p>
+              </div>
+            )}
+
+            <form onSubmit={handleSaveShippingModal} className="space-y-3.5">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                    Estado del Envío
+                  </label>
+                  <select
+                    value={shipFormStatus}
+                    onChange={(e) => setShipFormStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                  >
+                    <option value="PENDING">Por preparar</option>
+                    <option value="PREPARING">Preparando</option>
+                    <option value="SHIPPED">Enviado</option>
+                    <option value="DELIVERED">Entregado</option>
+                    <option value="CANCELLED">Cancelado</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                    Estado de Orden
+                  </label>
+                  <select
+                    value={orderFormStatus}
+                    onChange={(e) => setOrderFormStatus(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                  >
+                    <option value="PENDING">PENDING</option>
+                    <option value="PAID">PAID</option>
+                    <option value="SHIPPED">SHIPPED</option>
+                    <option value="DELIVERED">DELIVERED</option>
+                    <option value="CANCELLED">CANCELLED</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-1 flex items-center justify-between">
+                  <label className="text-xs font-bold uppercase text-slate-600">
+                    Empresa / Courier
+                  </label>
+                  <div className="flex gap-1">
+                    {COURIER_PRESETS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => setShipFormCarrier(c)}
+                        className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-indigo-100 hover:text-indigo-700"
+                      >
+                        {c}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={shipFormCarrier}
+                  onChange={(e) => setShipFormCarrier(e.target.value)}
+                  placeholder="Ej. MRW, Zoom, Tealca, Delivery"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                  N.° de Guía / Tracking
+                </label>
+                <input
+                  type="text"
+                  value={shipFormTracking}
+                  onChange={(e) => setShipFormTracking(e.target.value)}
+                  placeholder="Ej. 800123456789"
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 font-mono text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
+                  Nota de actividad para el comprador
+                </label>
+                <textarea
+                  rows={2}
+                  value={shipFormNote}
+                  onChange={(e) => setShipFormNote(e.target.value)}
+                  placeholder="Ej. Despachado hoy a las 2:00 PM hacia la agencia indicada."
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 py-2.5 text-xs font-medium text-indigo-950">
+                <input
+                  type="checkbox"
+                  checked={notifyCustomer}
+                  onChange={(e) => setNotifyCustomer(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600"
+                />
+                Enviar correo automático de actividad al comprador
+              </label>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setManagingOrder(null)}
+                  className="w-1/3 rounded-xl border border-slate-200 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingShipping}
+                  className="flex w-2/3 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-indigo-700 hover:to-violet-700 disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  {savingShipping ? "Guardando..." : "Guardar y Notificar"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

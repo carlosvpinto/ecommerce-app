@@ -7,6 +7,15 @@ export interface OrderEmailItem {
   unitPrice: number;
 }
 
+export interface ShippingAddressSnapshot {
+  name?: string | null;
+  phone?: string | null;
+  state?: string | null;
+  city?: string | null;
+  address?: string | null;
+  notes?: string | null;
+}
+
 export interface SendOrderEmailsInput {
   orderId: string;
   customerName: string;
@@ -17,6 +26,20 @@ export interface SendOrderEmailsInput {
   totalVes?: number | null;
   exchangeRate?: number | null;
   items: OrderEmailItem[];
+  shipping?: ShippingAddressSnapshot;
+}
+
+export interface SendOrderActivityEmailInput {
+  orderId: string;
+  customerName: string;
+  customerEmail: string;
+  orderStatus: string;
+  shippingStatus: string;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  activityNote?: string | null;
+  shipping?: ShippingAddressSnapshot;
+  items: { name: string; quantity: number }[];
 }
 
 const transporter = nodemailer.createTransport({
@@ -28,6 +51,42 @@ const transporter = nodemailer.createTransport({
     pass: process.env.EMAIL_PASS,
   },
 });
+
+const SHIPPING_STATUS_COPY: Record<
+  string,
+  { title: string; badge: string; color: string; description: string }
+> = {
+  PENDING: {
+    title: "Tu pedido está en cola para despacho",
+    badge: "Por preparar",
+    color: "#d97706",
+    description: "Hemos registrado tu pedido y pronto comenzaremos a prepararlo.",
+  },
+  PREPARING: {
+    title: "¡Estamos preparando tu pedido!",
+    badge: "Preparando paquete",
+    color: "#4f46e5",
+    description: "Nuestro equipo está empacando tus productos para el despacho.",
+  },
+  SHIPPED: {
+    title: "¡Tu pedido va en camino!",
+    badge: "Enviado",
+    color: "#2563eb",
+    description: "Tu paquete ya fue despachado hacia la dirección indicada.",
+  },
+  DELIVERED: {
+    title: "¡Tu pedido fue entregado!",
+    badge: "Entregado",
+    color: "#059669",
+    description: "Confirmamos que tu orden ha sido entregada. ¡Gracias por tu compra!",
+  },
+  CANCELLED: {
+    title: "Actualización sobre el envío de tu pedido",
+    badge: "Cancelado",
+    color: "#dc2626",
+    description: "El envío de esta orden ha sido cancelado.",
+  },
+};
 
 function buildItemsRows(items: OrderEmailItem[]) {
   return items
@@ -46,6 +105,20 @@ function buildItemsRows(items: OrderEmailItem[]) {
       </tr>`
     )
     .join("");
+}
+
+function buildShippingBlock(shipping?: ShippingAddressSnapshot) {
+  if (!shipping?.address) return "";
+  return `
+    <div style="margin-top:16px;padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;color:#334155;">
+      <p style="margin:0 0 6px;font-weight:700;color:#0f172a;">Datos de envío:</p>
+      ${shipping.name ? `<p style="margin:2px 0;"><strong>Recibe:</strong> ${shipping.name}</p>` : ""}
+      ${shipping.phone ? `<p style="margin:2px 0;"><strong>Teléfono:</strong> ${shipping.phone}</p>` : ""}
+      <p style="margin:2px 0;"><strong>Destino:</strong> ${[shipping.city, shipping.state].filter(Boolean).join(", ")}</p>
+      <p style="margin:2px 0;"><strong>Dirección:</strong> ${shipping.address}</p>
+      ${shipping.notes ? `<p style="margin:2px 0;"><strong>Referencia:</strong> ${shipping.notes}</p>` : ""}
+    </div>
+  `;
 }
 
 export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
@@ -73,6 +146,7 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
       : "";
 
   const itemsHtml = buildItemsRows(input.items);
+  const shippingHtml = buildShippingBlock(input.shipping);
 
   const commonDetails = `
     <table style="width:100%;border-collapse:collapse;margin-top:16px;font-size:14px;">
@@ -96,6 +170,7 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
       <p style="margin:2px 0;"><strong>Método de pago:</strong> ${methodLabel}</p>
       <p style="margin:2px 0;"><strong>Referencia:</strong> ${input.reference}</p>
     </div>
+    ${shippingHtml}
   `;
 
   const customerHtml = `
@@ -106,7 +181,7 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
       </p>
       ${commonDetails}
       <p style="margin-top:24px;font-size:12px;color:#64748b;">
-        Puedes revisar el historial de tus pedidos en cualquier momento desde la sección "Mis Compras".
+        Te avisaremos por correo cada vez que haya una actualización en el envío de tu pedido.
       </p>
     </div>
   `;
@@ -137,4 +212,85 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
         })
       : Promise.resolve(),
   ]);
+}
+
+export async function sendOrderActivityEmail(
+  input: SendOrderActivityEmailInput
+): Promise<boolean> {
+  const fromEmail = process.env.EMAIL_USER;
+  const storeName = process.env.STORE_NAME || "MiTienda";
+
+  if (!fromEmail || !process.env.EMAIL_PASS || !input.customerEmail) {
+    console.warn("Falta configuración SMTP o correo destino; se omite notificación.");
+    return false;
+  }
+
+  const shortId = input.orderId.slice(-8).toUpperCase();
+  const statusInfo = SHIPPING_STATUS_COPY[input.shippingStatus] || {
+    title: `Actualización en tu pedido #${shortId}`,
+    badge: input.shippingStatus,
+    color: "#0f172a",
+    description: "El estado de tu orden ha sido actualizado.",
+  };
+
+  const trackingBlock =
+    input.carrier || input.trackingNumber
+      ? `
+      <div style="margin-top:16px;padding:14px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;font-size:13px;color:#1e1b4b;">
+        <p style="margin:0 0 4px;font-weight:700;">Información de rastreo</p>
+        ${input.carrier ? `<p style="margin:2px 0;"><strong>Empresa / Courier:</strong> ${input.carrier}</p>` : ""}
+        ${input.trackingNumber ? `<p style="margin:2px 0;"><strong>N.° de Guía / Tracking:</strong> <span style="font-family:monospace;font-weight:700;">${input.trackingNumber}</span></p>` : ""}
+      </div>`
+      : "";
+
+  const noteBlock = input.activityNote
+    ? `
+      <div style="margin-top:16px;padding:12px;background:#f0fdf4;border-left:4px solid #10b981;border-radius:6px;font-size:13px;color:#065f46;">
+        <strong>Nota de la tienda:</strong> ${input.activityNote}
+      </div>`
+    : "";
+
+  const itemsList = input.items
+    .map((i) => `<li style="margin:4px 0;">${i.quantity}× ${i.name}</li>`)
+    .join("");
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">
+      <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:${statusInfo.color};color:#ffffff;font-size:12px;font-weight:700;">
+        ${statusInfo.badge}
+      </span>
+      <h2 style="margin:12px 0 6px;color:#0f172a;">${statusInfo.title}</h2>
+      <p style="margin:0 0 16px;font-size:14px;color:#475569;">
+        Hola ${input.customerName}, ${statusInfo.description}
+      </p>
+
+      <div style="padding:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;font-size:13px;color:#334155;">
+        <p style="margin:2px 0;"><strong>Orden:</strong> #${shortId}</p>
+        <p style="margin:2px 0;"><strong>Estado de orden:</strong> ${input.orderStatus}</p>
+        <p style="margin:2px 0;"><strong>Estado de envío:</strong> ${statusInfo.badge}</p>
+      </div>
+
+      ${trackingBlock}
+      ${noteBlock}
+      ${buildShippingBlock(input.shipping)}
+
+      <div style="margin-top:16px;font-size:13px;color:#334155;">
+        <p style="margin:0 0 4px;font-weight:700;">Artículos en tu pedido:</p>
+        <ul style="margin:0;padding-left:18px;">${itemsList}</ul>
+      </div>
+
+      <p style="margin-top:24px;font-size:12px;color:#64748b;">
+        Puedes hacer seguimiento en cualquier momento desde la sección "Mis Compras" en ${storeName}.
+      </p>
+    </div>
+  `;
+
+  await transporter.sendMail({
+    from: `"${storeName}" <${fromEmail}>`,
+    to: input.customerEmail,
+    subject: `[${statusInfo.badge}] Pedido #${shortId} - ${storeName}`,
+    html,
+  });
+
+  return true;
 }

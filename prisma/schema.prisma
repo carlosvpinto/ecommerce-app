@@ -9,9 +9,19 @@ datasource db {
 enum OrderStatus {
   PENDING
   PAID
+  SHIPPED
+  DELIVERED
   FAILED
   CANCELLED
   REFUNDED
+}
+
+enum ShippingStatus {
+  PENDING
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
 }
 
 enum PaymentProvider {
@@ -29,14 +39,20 @@ enum PaymentStatus {
 }
 
 model User {
-  id          String   @id @default(cuid())
-  firebaseUid String   @unique
-  email       String   @unique
-  name        String?
-  photoUrl    String?
-  orders      Order[]
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id              String   @id @default(cuid())
+  firebaseUid     String   @unique
+  email           String   @unique
+  name            String?
+  photoUrl        String?
+  shippingName    String?
+  shippingPhone   String?
+  shippingState   String?
+  shippingCity    String?
+  shippingAddress String?
+  shippingNotes   String?
+  orders          Order[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 }
 
 model Product {
@@ -54,18 +70,27 @@ model Product {
   orderItems  OrderItem[]
 }
 
-
 model Order {
-  id           String               @id @default(cuid())
-  userId       String
-  user         User                 @relation(fields: [userId], references: [id])
-  status       OrderStatus          @default(PENDING)
-  totalAmount  Decimal              @db.Decimal(10, 2)
-  currency     String               @default("USD")
-  items        OrderItem[]
-  transactions PaymentTransaction[]
-  createdAt    DateTime             @default(now())
-  updatedAt    DateTime             @updatedAt
+  id                String               @id @default(cuid())
+  userId            String
+  user              User                 @relation(fields: [userId], references: [id])
+  status            OrderStatus          @default(PENDING)
+  shippingStatus    ShippingStatus       @default(PENDING)
+  shippingName      String?
+  shippingPhone     String?
+  shippingState     String?
+  shippingCity      String?
+  shippingAddress   String?
+  shippingNotes     String?
+  carrier           String?
+  trackingNumber    String?
+  shippingAdminNote String?
+  totalAmount       Decimal              @db.Decimal(10, 2)
+  currency          String               @default("USD")
+  items             OrderItem[]
+  transactions      PaymentTransaction[]
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
 }
 
 model OrderItem {

@@ -41,6 +41,20 @@ export async function GET() {
     const formatted = orders.map((order) => ({
       id: order.id,
       status: order.status,
+      shippingStatus: order.shippingStatus,
+      carrier: order.carrier,
+      trackingNumber: order.trackingNumber,
+      shippingAdminNote: order.shippingAdminNote,
+      shipping: order.shippingAddress
+        ? {
+            name: order.shippingName,
+            phone: order.shippingPhone,
+            state: order.shippingState,
+            city: order.shippingCity,
+            address: order.shippingAddress,
+            notes: order.shippingNotes,
+          }
+        : null,
       totalAmount: Number(order.totalAmount),
       currency: order.currency,
       createdAt: order.createdAt.toISOString(),

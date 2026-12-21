@@ -17,10 +17,18 @@ const bankCheckoutSchema = z.object({
     .min(1),
   payerName: z.string().min(2),
   payerEmail: z.string().email(),
-  payerId: z.string().min(5), // V-12345678
+  payerId: z.string().min(5),
   payerPhone: z.string().min(10).max(12),
   trxDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida (YYYY-MM-DD)"),
   reference: z.string().min(4).max(12),
+  shipping: z.object({
+    name: z.string().min(2, "Indica quién recibe el envío"),
+    phone: z.string().min(7, "Indica un teléfono de contacto"),
+    state: z.string().min(2, "Indica el estado"),
+    city: z.string().min(2, "Indica la ciudad"),
+    address: z.string().min(5, "Indica la dirección exacta o agencia"),
+    notes: z.string().optional().default(""),
+  }),
 });
 
 export async function POST(req: NextRequest) {
@@ -43,8 +51,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // CAMBIO 1: Se agregaron payerName y payerEmail a la desestructuración
-    const { items, payerName, payerEmail, payerPhone, trxDate, reference } =
+    const { items, payerName, payerEmail, payerPhone, trxDate, reference, shipping } =
       parsed.data;
 
     // 1. Obtener productos y calcular total real desde la BD
@@ -94,12 +101,31 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 3. Crear Orden + Transacción + Descontar Stock en una transacción atómica
+    // 3. Crear Orden + Guardar dirección en Usuario + Transacción + Descontar Stock
     const order = await db.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          shippingName: shipping.name,
+          shippingPhone: shipping.phone,
+          shippingState: shipping.state,
+          shippingCity: shipping.city,
+          shippingAddress: shipping.address,
+          shippingNotes: shipping.notes || null,
+        },
+      });
+
       const created = await tx.order.create({
         data: {
           userId: user.id,
           status: "PAID",
+          shippingStatus: "PENDING",
+          shippingName: shipping.name,
+          shippingPhone: shipping.phone,
+          shippingState: shipping.state,
+          shippingCity: shipping.city,
+          shippingAddress: shipping.address,
+          shippingNotes: shipping.notes || null,
           totalAmount,
           currency: "USD",
           items: {
@@ -139,7 +165,6 @@ export async function POST(req: NextRequest) {
         totalVes: amountInVes,
         exchangeRate: rate,
         items: orderItemsData.map((item) => {
-          // CAMBIO 2: Se cambió 'products' por 'dbProducts'
           const prod = dbProducts.find((p) => p.id === item.productId);
           return {
             name: prod?.name || "Producto",
@@ -147,6 +172,14 @@ export async function POST(req: NextRequest) {
             unitPrice: item.unitPrice,
           };
         }),
+        shipping: {
+          name: shipping.name,
+          phone: shipping.phone,
+          state: shipping.state,
+          city: shipping.city,
+          address: shipping.address,
+          notes: shipping.notes,
+        },
       });
     } catch (emailError) {
       console.error("Error enviando correos de confirmación:", emailError);
@@ -159,9 +192,6 @@ export async function POST(req: NextRequest) {
       message: verification.message,
     });
   } catch (error: unknown) {
-    // CAMBIO 3: Manejar error P2002 de Prisma cuando la referencia de Pago Móvil ya fue usada
-
-        // CAMBIO 3: Manejar error P2002 de Prisma cuando la referencia de Pago Móvil ya fue usada
     if (
       typeof error === "object" &&
       error !== null &&
@@ -179,7 +209,6 @@ export async function POST(req: NextRequest) {
         { status: 409 }
       );
     }
-
 
     return NextResponse.json(
       {

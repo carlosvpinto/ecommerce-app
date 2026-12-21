@@ -12,6 +12,14 @@ const checkoutSchema = z.object({
       })
     )
     .min(1, "El carrito no puede estar vacío"),
+  shipping: z.object({
+    name: z.string().min(2, "Indica quién recibe el envío"),
+    phone: z.string().min(7, "Indica un teléfono de contacto"),
+    state: z.string().min(2, "Indica el estado"),
+    city: z.string().min(2, "Indica la ciudad"),
+    address: z.string().min(5, "Indica la dirección exacta o agencia"),
+    notes: z.string().optional().default(""),
+  }),
 });
 
 export async function POST(req: NextRequest) {
@@ -24,10 +32,18 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const parsed = checkoutSchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Datos de envío inválidos" },
+        { status: 400 }
+      );
     }
 
-    const result = await createStripeCheckout(user.id, parsed.data.items, req.nextUrl.origin);
+    const result = await createStripeCheckout(
+      user.id,
+      parsed.data.items,
+      req.nextUrl.origin,
+      parsed.data.shipping
+    );
     return NextResponse.json(result, { status: 200 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Error creando checkout";
