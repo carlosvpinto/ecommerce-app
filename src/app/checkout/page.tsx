@@ -346,17 +346,19 @@ export default function CheckoutPage() {
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-50/60 via-slate-50 to-slate-50">
       <Navbar />
-      <main className="mx-auto max-w-5xl px-4 py-10">
-        <div className="mb-6 flex items-center justify-between">
+      <main className="mx-auto max-w-5xl px-3 py-6 sm:px-4 sm:py-10">
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-950">Finalizar Compra</h1>
-            <p className="text-sm text-slate-500">
+            <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+              Finalizar Compra
+            </h1>
+            <p className="text-xs text-slate-500 sm:text-sm">
               Confirma tu dirección de envío y elige tu pasarela preferida.
             </p>
           </div>
           <Link
             href="/"
-            className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700"
+            className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700 sm:py-1.5 sm:text-sm"
           >
             <ArrowLeft className="h-4 w-4" />
             Seguir comprando
@@ -374,45 +376,46 @@ export default function CheckoutPage() {
             </Link>
           </div>
         ) : (
-          <div className="grid gap-8 lg:grid-cols-2">
+          <div className="grid gap-5 sm:gap-8 lg:grid-cols-2">
             {/* Columna izquierda: Resumen + Dirección de envío */}
-            <div className="space-y-6">
+            <div className="space-y-5 sm:space-y-6">
               {/* Resumen del Carrito */}
-              <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+              <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
                 <h2 className="mb-4 text-base font-semibold text-slate-950">Resumen de Orden</h2>
-                <div className="space-y-4">
+                <div className="space-y-3.5 sm:space-y-4">
                   {items.map((item) => (
                     <div
                       key={item.productId}
-                      className="flex items-center justify-between border-b border-slate-100 pb-3"
+                      className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-3 sm:flex-nowrap"
                     >
-                      <div>
-                        <div className="flex items-center gap-1.5">
-                          <p className="font-medium text-slate-900">{item.name}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="truncate font-medium text-slate-900">{item.name}</p>
                           {item.isDigital && (
-                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                               <FileText className="h-2.5 w-2.5" />
                               PDF
                             </span>
                           )}
                         </div>
-                        <p className="text-xs text-slate-500">
+                        <p className="mt-0.5 text-xs text-slate-500">
                           {formatUsd(item.price)} c/u
                           {exchangeRate && (
-                            <span className="ml-1.5 font-medium text-emerald-700">
+                            <span className="ml-1.5 inline-block font-medium text-emerald-700">
                               ({formatVes(item.price * exchangeRate)})
                             </span>
                           )}
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.productId, item.quantity - 1)}
-                          className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100"
+                          aria-label="Disminuir cantidad"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100"
                         >
-                          <Minus className="h-3 w-3" />
+                          <Minus className="h-3.5 w-3.5" />
                         </button>
                         <span className="w-6 text-center text-sm font-semibold text-slate-900">
                           {item.quantity}
@@ -420,14 +423,16 @@ export default function CheckoutPage() {
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.productId, item.quantity + 1)}
-                          className="rounded-lg border border-slate-200 p-1.5 text-slate-600 transition hover:bg-slate-100"
+                          aria-label="Aumentar cantidad"
+                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 transition hover:bg-slate-100"
                         >
-                          <Plus className="h-3 w-3" />
+                          <Plus className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => removeItem(item.productId)}
-                          className="ml-1 rounded-lg p-1.5 text-red-500 transition hover:bg-red-50 hover:text-red-700"
+                          aria-label="Eliminar producto"
+                          className="ml-0.5 flex h-8 w-8 items-center justify-center rounded-lg text-red-500 transition hover:bg-red-50 hover:text-red-700"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -634,33 +639,33 @@ export default function CheckoutPage() {
             </div>
 
             {/* Columna derecha: Selector de Pasarela */}
-            <div className="h-fit rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            <div className="h-fit rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="mb-4 text-base font-semibold text-slate-950">Método de Pago</h2>
 
-              <div className="mb-6 grid grid-cols-2 gap-3 rounded-xl bg-slate-100/80 p-1.5">
+              <div className="mb-5 grid grid-cols-2 gap-2 rounded-xl bg-slate-100/80 p-1.5 sm:mb-6 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setMethod("BANK")}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition sm:gap-2 sm:text-sm ${
                     method === "BANK"
                       ? "bg-slate-950 text-white shadow-sm"
                       : "text-slate-600 hover:text-slate-950"
                   }`}
                 >
-                  <Building2 className="h-4 w-4" />
-                  Pago Móvil
+                  <Building2 className="h-4 w-4 shrink-0" />
+                  <span>Pago Móvil</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMethod("STRIPE")}
-                  className={`flex items-center justify-center gap-2 rounded-lg py-2.5 text-sm font-semibold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-xs font-semibold transition sm:gap-2 sm:text-sm ${
                     method === "STRIPE"
                       ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm"
                       : "text-slate-600 hover:text-slate-950"
                   }`}
                 >
-                  <CreditCard className="h-4 w-4" />
-                  Tarjeta (Stripe)
+                  <CreditCard className="h-4 w-4 shrink-0" />
+                  <span>Tarjeta (Stripe)</span>
                 </button>
               </div>
 
@@ -831,7 +836,7 @@ export default function CheckoutPage() {
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block text-xs font-bold uppercase text-slate-600">
                           Cédula
@@ -840,7 +845,7 @@ export default function CheckoutPage() {
                           <select
                             value={ciType}
                             onChange={(e) => setCiType(e.target.value)}
-                            className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-100 px-2.5 text-sm font-bold text-slate-700 outline-none"
+                            className="rounded-l-xl border border-r-0 border-slate-200 bg-slate-100 px-3 text-base font-bold text-slate-700 outline-none sm:px-2.5 sm:text-sm"
                           >
                             <option value="V">V</option>
                             <option value="J">J</option>
@@ -852,8 +857,8 @@ export default function CheckoutPage() {
                             maxLength={9}
                             value={ciNumber}
                             onChange={(e) => setCiNumber(e.target.value.replace(/[^0-9]/g, ""))}
-                            placeholder="123456"
-                            className="w-full rounded-r-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                            placeholder="12345678"
+                            className="w-full min-w-0 rounded-r-xl border border-slate-200 px-3 py-2.5 text-base outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:py-2 sm:text-sm"
                           />
                         </div>
                       </div>
@@ -868,7 +873,7 @@ export default function CheckoutPage() {
                           value={payerPhone}
                           onChange={(e) => setPayerPhone(e.target.value.replace(/[^0-9]/g, ""))}
                           placeholder="04141234567"
-                          className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                          className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-base outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 sm:py-2 sm:text-sm"
                         />
                       </div>
                     </div>
@@ -936,7 +941,7 @@ export default function CheckoutPage() {
       {/* Modal de Pago No Encontrado */}
       {errorModal?.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xl sm:p-6">
             <div className="mb-4 flex flex-col items-center text-center">
               <div className="mb-3 rounded-full bg-red-100 p-3 text-red-600">
                 <SearchX className="h-8 w-8" />
@@ -990,7 +995,7 @@ export default function CheckoutPage() {
       {/* Modal de Compra Exitosa */}
       {successModal?.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-2xl">
+          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 text-center shadow-2xl sm:p-6">
             <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
               <CheckCircle2 className="h-10 w-10" />
             </div>

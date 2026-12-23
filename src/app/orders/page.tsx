@@ -215,17 +215,19 @@ function OrdersContent() {
   }, [bannerState, bannerDigitalItems.length]);
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-10">
-      <div className="mb-6 flex items-center justify-between">
+    <main className="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-10">
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-950">Mis Compras</h1>
-          <p className="text-sm text-slate-500">
+          <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
+            Mis Compras
+          </h1>
+          <p className="text-xs text-slate-500 sm:text-sm">
             Historial de tus pedidos, seguimiento de envío y comprobantes.
           </p>
         </div>
         <Link
           href="/"
-          className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700"
+          className="inline-flex w-fit items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-600 shadow-sm transition hover:border-indigo-200 hover:text-indigo-700 sm:py-1.5 sm:text-sm"
         >
           <ArrowLeft className="h-4 w-4" />
           Volver a la tienda
@@ -355,10 +357,10 @@ function OrdersContent() {
                 className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-sm transition hover:border-indigo-200/80"
               >
                 {/* Cabecera de la orden */}
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/80 px-5 py-3.5 text-xs">
-                  <div className="flex flex-wrap items-center gap-4 text-slate-600">
+                <div className="flex flex-col gap-3 border-b border-slate-100 bg-slate-50/80 px-4 py-3.5 text-xs sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-5">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 text-slate-600 sm:flex sm:flex-wrap sm:items-center sm:gap-5">
                     <div>
-                      <span className="block font-semibold uppercase text-slate-400">
+                      <span className="block text-[10px] font-semibold uppercase text-slate-400">
                         Orden
                       </span>
                       <span className="font-mono font-bold text-slate-900">
@@ -366,33 +368,35 @@ function OrdersContent() {
                       </span>
                     </div>
                     <div>
-                      <span className="block font-semibold uppercase text-slate-400">
+                      <span className="block text-[10px] font-semibold uppercase text-slate-400">
                         Fecha
                       </span>
                       <span className="text-slate-700">{formattedDate}</span>
                     </div>
                     {order.transaction && (
                       <div>
-                        <span className="block font-semibold uppercase text-slate-400">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-400">
                           Método
                         </span>
                         <span className="flex items-center gap-1 font-medium text-slate-700">
                           {isStripe ? (
-                            <CreditCard className="h-3.5 w-3.5 text-indigo-600" />
+                            <CreditCard className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
                           ) : (
-                            <Building2 className="h-3.5 w-3.5 text-emerald-600" />
+                            <Building2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                           )}
-                          {PROVIDER_LABEL[order.transaction.provider] ||
-                            order.transaction.provider}
+                          <span className="truncate">
+                            {PROVIDER_LABEL[order.transaction.provider] ||
+                              order.transaction.provider}
+                          </span>
                         </span>
                       </div>
                     )}
                     {order.transaction?.externalRef && (
-                      <div>
-                        <span className="block font-semibold uppercase text-slate-400">
+                      <div className="col-span-2 sm:col-span-1">
+                        <span className="block text-[10px] font-semibold uppercase text-slate-400">
                           Referencia
                         </span>
-                        <span className="font-mono font-semibold text-slate-900">
+                        <span className="block max-w-full truncate font-mono font-semibold text-slate-900 sm:max-w-[200px]">
                           {order.transaction.externalRef}
                         </span>
                       </div>
@@ -400,7 +404,7 @@ function OrdersContent() {
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-bold ${badge.className}`}
+                    className={`inline-flex w-fit items-center gap-1 rounded-full px-3 py-1 font-bold ${badge.className}`}
                   >
                     {badge.icon}
                     {badge.label}
@@ -437,7 +441,7 @@ function OrdersContent() {
                       )}
                     </div>
 
-                    <div className="grid grid-cols-4 gap-2">
+                    <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                       {SHIPPING_STEPS.map((step, idx) => {
                         const completed = stepIndex >= idx;
                         return (
@@ -450,7 +454,7 @@ function OrdersContent() {
                               }`}
                             />
                             <span
-                              className={`text-[11px] font-medium ${
+                              className={`text-[10px] leading-tight sm:text-[11px] font-medium ${
                                 completed ? "font-semibold text-slate-900" : "text-slate-400"
                               }`}
                             >
@@ -481,7 +485,7 @@ function OrdersContent() {
                   ))}
 
                 {/* Productos */}
-                <div className="divide-y divide-slate-100 px-5">
+                <div className="divide-y divide-slate-100 px-4 sm:px-5">
                   {order.items.map((item) => {
                     const canDownload =
                       item.isDigital &&
@@ -491,36 +495,42 @@ function OrdersContent() {
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-sm"
+                        className="flex flex-col gap-2.5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3"
                       >
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
-                            {item.productImage ? (
-                              <img
-                                src={item.productImage}
-                                alt={item.productName}
-                                className="h-full w-full object-contain p-1"
-                              />
-                            ) : (
-                              <Package className="h-5 w-5 text-slate-400" />
-                            )}
-                          </div>
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <p className="font-medium text-slate-950">
-                                {item.productName}
-                              </p>
-                              {item.isDigital && (
-                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                                  <FileText className="h-2.5 w-2.5" />
-                                  PDF
-                                </span>
+                        <div className="flex items-center justify-between gap-3 sm:justify-start">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
+                              {item.productImage ? (
+                                <img
+                                  src={item.productImage}
+                                  alt={item.productName}
+                                  className="h-full w-full object-contain p-1"
+                                />
+                              ) : (
+                                <Package className="h-5 w-5 text-slate-400" />
                               )}
                             </div>
-                            <p className="text-xs text-slate-500">
-                              Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
-                            </p>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="truncate font-medium text-slate-950">
+                                  {item.productName}
+                                </p>
+                                {item.isDigital && (
+                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                    <FileText className="h-2.5 w-2.5" />
+                                    PDF
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-xs text-slate-500">
+                                Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
+                              </p>
+                            </div>
                           </div>
+
+                          <p className="shrink-0 font-semibold text-slate-900 sm:hidden">
+                            {formatUsd(item.unitPrice * item.quantity)}
+                          </p>
                         </div>
 
                         <div className="flex items-center gap-3">
@@ -528,13 +538,13 @@ function OrdersContent() {
                             <a
                               href={`/api/orders/${order.id}/download/${item.productId}`}
                               download={item.digitalFileName || `${item.productName}.pdf`}
-                              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 sm:w-auto sm:py-1.5"
                             >
                               <Download className="h-3.5 w-3.5" />
                               Descargar PDF
                             </a>
                           )}
-                          <p className="font-semibold text-slate-900">
+                          <p className="hidden shrink-0 font-semibold text-slate-900 sm:block">
                             {formatUsd(item.unitPrice * item.quantity)}
                           </p>
                         </div>
@@ -544,7 +554,7 @@ function OrdersContent() {
                 </div>
 
                 {/* Total */}
-                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3.5">
+                <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-4 py-3.5 sm:px-5">
                   <span className="text-sm font-medium text-slate-600">
                     Total pagado
                   </span>

@@ -243,8 +243,8 @@ export function UsersPromotionsTab({
   return (
     <div className="space-y-6">
       {/* Tarjetas de métricas */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-sm">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-semibold uppercase">Total Registrados</span>
             <span className="rounded-lg bg-indigo-50 p-2 text-indigo-600">
@@ -546,7 +546,97 @@ export function UsersPromotionsTab({
               No hay usuarios registrados que coincidan con tu búsqueda.
             </p>
           ) : (
-            <div className="overflow-x-auto">
+            <>
+              {/* Vista móvil en tarjetas */}
+              <div className="space-y-3 md:hidden">
+                {filteredUsers.map((u) => {
+                  const initial = (u.name?.[0] || u.email[0] || "U").toUpperCase();
+                  const isChecked = selectedIds.includes(u.id);
+                  const lastAccess = u.lastLoginAt || u.createdAt;
+
+                  return (
+                    <div
+                      key={u.id}
+                      className={`rounded-xl border p-3.5 text-xs ${
+                        isChecked
+                          ? "border-indigo-300 bg-indigo-50/40"
+                          : "border-slate-200/80 bg-slate-50/40"
+                      }`}
+                    >
+                      <div className="flex items-start gap-2.5">
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => toggleSelectUser(u.id)}
+                          aria-label={`Seleccionar ${u.email}`}
+                          className="mt-1 h-4 w-4 shrink-0 rounded border-slate-300 text-indigo-600"
+                        />
+                        {u.photoUrl ? (
+                          <img
+                            src={u.photoUrl}
+                            alt={u.name || u.email}
+                            className="h-9 w-9 shrink-0 rounded-full border border-slate-200 object-cover"
+                          />
+                        ) : (
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-xs font-bold text-indigo-700">
+                            {initial}
+                          </span>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-semibold text-slate-950">
+                            {u.name || "Usuario"}
+                          </p>
+                          <p className="truncate text-slate-500">{u.email}</p>
+                          {(u.phone || u.city) && (
+                            <p className="mt-0.5 text-[11px] text-slate-400">
+                              {[u.phone, u.city].filter(Boolean).join(" · ")}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 pt-2.5">
+                        <div className="space-y-0.5 text-[11px] text-slate-500">
+                          <p>
+                            Últ.{" "}
+                            {new Date(lastAccess).toLocaleDateString("es-VE", {
+                              day: "2-digit",
+                              month: "short",
+                            })}{" "}
+                            · <strong>{u.loginCount}</strong>{" "}
+                            {u.loginCount === 1 ? "acceso" : "accesos"}
+                          </p>
+                          <p>
+                            {u.ordersCount > 0 ? (
+                              <span className="font-semibold text-emerald-700">
+                                {u.ordersCount} compras · ${u.totalSpent.toFixed(2)}
+                              </span>
+                            ) : (
+                              "Sin compras"
+                            )}
+                          </p>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={togglingId === u.id}
+                          onClick={() => handleToggleMarketing(u)}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                            u.marketingOptIn
+                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                              : "border-slate-200 bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {u.marketingOptIn ? "Suscrito" : "Pausado"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Vista escritorio en tabla */}
+              <div className="hidden overflow-x-auto md:block">
               <table className="w-full text-left text-sm">
                 <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                   <tr>
@@ -670,6 +760,7 @@ export function UsersPromotionsTab({
                 </tbody>
               </table>
             </div>
+            </>
           )}
         </div>
       </div>

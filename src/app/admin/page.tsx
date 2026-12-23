@@ -538,62 +538,66 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-50/50 via-slate-50 to-slate-50">
       <Navbar />
-      <main className="mx-auto max-w-6xl px-4 py-10">
+      <main className="mx-auto max-w-6xl px-3 py-6 sm:px-4 sm:py-10">
         {toastMsg && (
-          <div className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-3 text-sm font-semibold text-white shadow-xl">
-            <CheckCircle2 className="h-4 w-4" />
-            {toastMsg}
+          <div className="fixed bottom-4 left-3 right-3 z-50 flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-600 px-4 py-3 text-xs font-semibold text-white shadow-xl sm:bottom-5 sm:left-auto sm:right-5 sm:text-sm">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            <span>{toastMsg}</span>
           </div>
         )}
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-slate-950 to-indigo-700 text-white shadow-sm">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-slate-950 to-indigo-700 text-white shadow-sm">
               <Package className="h-5 w-5" />
             </span>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-950">
+              <h1 className="text-xl font-bold tracking-tight text-slate-950 sm:text-2xl">
                 Panel de Administración
               </h1>
               <p className="text-xs text-slate-500">
-                Gestiona inventario, envíos y notificaciones al comprador
+                Gestiona inventario, envíos y promociones
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm">
+          <div className="grid w-full grid-cols-3 gap-1 rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm md:flex md:w-auto">
             <button
               onClick={() => setActiveTab("PRODUCTS")}
-              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-1.5 sm:text-sm ${
                 activeTab === "PRODUCTS"
                   ? "bg-slate-950 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              <Package className="h-4 w-4" />
-              Inventario ({products.length})
+              <Package className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">Inventario ({products.length})</span>
             </button>
             <button
               onClick={() => setActiveTab("ORDERS")}
-              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-1.5 sm:text-sm ${
                 activeTab === "ORDERS"
                   ? "bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              <ShoppingBag className="h-4 w-4" />
-              Ventas y Envíos ({orders.length})
+              <ShoppingBag className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate sm:hidden">Ventas ({orders.length})</span>
+              <span className="hidden sm:inline">Ventas y Envíos ({orders.length})</span>
             </button>
             <button
               onClick={() => setActiveTab("USERS")}
-              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+              className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition sm:px-4 sm:py-1.5 sm:text-sm ${
                 activeTab === "USERS"
                   ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs"
                   : "text-slate-600 hover:bg-slate-100"
               }`}
             >
-              <Users className="h-4 w-4" />
-              Usuarios y Promos ({userStats.totalUsers})
+              <Users className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate sm:hidden">Usuarios ({userStats.totalUsers})</span>
+              <span className="hidden sm:inline">
+                Usuarios y Promos ({userStats.totalUsers})
+              </span>
             </button>
           </div>
         </div>
@@ -839,8 +843,8 @@ export default function AdminDashboardPage() {
               </form>
             </div>
 
-            {/* Tabla de Inventario */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-2">
+            {/* Tabla / Tarjetas de Inventario */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6 lg:col-span-2">
               <h2 className="mb-4 text-lg font-semibold text-slate-950">
                 Inventario ({products.length})
               </h2>
@@ -850,7 +854,109 @@ export default function AdminDashboardPage() {
                   No hay productos todavía. Crea el primero usando el formulario de la izquierda.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  {/* Vista móvil en tarjetas */}
+                  <div className="space-y-3 md:hidden">
+                    {products.map((p) => {
+                      const photoCount = p.images?.length || (p.imageUrl ? 1 : 0);
+                      return (
+                        <div
+                          key={p.id}
+                          className={`rounded-xl border p-3.5 ${
+                            editingId === p.id
+                              ? "border-indigo-300 bg-indigo-50/50"
+                              : "border-slate-200/80 bg-slate-50/40"
+                          }`}
+                        >
+                          <div className="flex items-start gap-3">
+                            {p.imageUrl ? (
+                              <img
+                                src={p.imageUrl}
+                                alt={p.name}
+                                className="h-12 w-12 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1"
+                              />
+                            ) : (
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400">
+                                <ImageIcon className="h-5 w-5" />
+                              </div>
+                            )}
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <p className="truncate text-sm font-semibold text-slate-950">
+                                  {p.name}
+                                </p>
+                                {p.isDigital && (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                    <FileText className="h-2.5 w-2.5" />
+                                    PDF
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 truncate text-xs text-slate-400">
+                                {p.isDigital
+                                  ? p.digitalFileName || "Archivo PDF"
+                                  : `${photoCount} ${photoCount === 1 ? "foto" : "fotos"}`}
+                              </p>
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="font-bold text-slate-900">
+                                  ${p.price.toFixed(2)}
+                                </span>
+                                <span className="text-slate-400">•</span>
+                                <span className="text-slate-600">
+                                  {p.isDigital ? "Digital" : `${p.stock} uds.`}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                                    p.active
+                                      ? "bg-emerald-50 text-emerald-700"
+                                      : "bg-slate-200 text-slate-600"
+                                  }`}
+                                >
+                                  {p.active ? "Activo" : "Oculto"}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5">
+                            <button
+                              onClick={() => startEditing(p)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Editar
+                            </button>
+                            <button
+                              onClick={() => toggleActive(p)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+                            >
+                              {p.active ? (
+                                <>
+                                  <EyeOff className="h-3.5 w-3.5" />
+                                  Ocultar
+                                </>
+                              ) : (
+                                <>
+                                  <Eye className="h-3.5 w-3.5" />
+                                  Mostrar
+                                </>
+                              )}
+                            </button>
+                            <button
+                              onClick={() => handleDelete(p.id)}
+                              aria-label="Eliminar producto"
+                              className="rounded-lg border border-red-200 bg-white p-1.5 text-red-600"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Vista escritorio en tabla */}
+                  <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                       <tr>
@@ -960,6 +1066,7 @@ export default function AdminDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </div>
           </div>
@@ -1007,8 +1114,8 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            {/* Tabla de Órdenes */}
-            <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+            {/* Tabla / Tarjetas de Órdenes */}
+            <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-6">
               <h2 className="mb-4 text-lg font-semibold text-slate-950">
                 Órdenes Recibidas ({orders.length})
               </h2>
@@ -1018,7 +1125,126 @@ export default function AdminDashboardPage() {
                   Aún no se han registrado compras en la tienda.
                 </p>
               ) : (
-                <div className="overflow-x-auto">
+                <>
+                  {/* Vista móvil en tarjetas */}
+                  <div className="space-y-3.5 md:hidden">
+                    {orders.map((order) => {
+                      const tx = order.transactions[0];
+                      const shipInfo =
+                        SHIPPING_STATUS_LABELS[order.shippingStatus] || {
+                          label: order.shippingStatus,
+                          badge: "bg-slate-100 text-slate-700 border-slate-200",
+                        };
+
+                      return (
+                        <div
+                          key={order.id}
+                          className="rounded-xl border border-slate-200/80 bg-slate-50/40 p-4 text-xs"
+                        >
+                          <div className="flex items-start justify-between gap-2 border-b border-slate-200/70 pb-2.5">
+                            <div>
+                              <p className="font-mono font-bold text-slate-950">
+                                #{order.id.slice(-8)}
+                              </p>
+                              <p className="text-[11px] text-slate-500">
+                                {new Date(order.createdAt).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-sm font-bold text-slate-950">
+                                ${order.totalAmount.toFixed(2)}
+                              </p>
+                              <span
+                                className={`mt-1 inline-block rounded-full border px-2 py-0.5 text-[10px] font-semibold ${shipInfo.badge}`}
+                              >
+                                {shipInfo.label}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="mt-2.5 space-y-2 text-slate-700">
+                            <div>
+                              <p className="font-semibold text-slate-950">
+                                {order.user.name || "Cliente"}
+                              </p>
+                              <p className="truncate text-slate-500">{order.user.email}</p>
+                            </div>
+
+                            <ul className="rounded-lg bg-white px-2.5 py-2 text-slate-700">
+                              {order.items.map((item) => (
+                                <li key={item.id}>
+                                  <strong>{item.quantity}x</strong> {item.product.name}
+                                </li>
+                              ))}
+                            </ul>
+
+                            {order.shipping?.address ? (
+                              <div className="rounded-lg border border-slate-200/70 bg-white p-2.5">
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="flex items-center gap-1 font-semibold text-slate-900">
+                                    <MapPin className="h-3.5 w-3.5 text-indigo-600" />
+                                    {order.shipping.name} ({order.shipping.phone})
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyAddress(order)}
+                                    className="rounded-md bg-slate-100 p-1 text-slate-600"
+                                  >
+                                    {copiedOrderId === order.id ? (
+                                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="h-3.5 w-3.5" />
+                                    )}
+                                  </button>
+                                </div>
+                                <p className="mt-1 text-slate-600">{order.shipping.address}</p>
+                                <p className="font-medium text-indigo-700">
+                                  {order.shipping.city}, {order.shipping.state}
+                                </p>
+                              </div>
+                            ) : order.items.every((i) => i.product.isDigital) ? (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-semibold text-indigo-700">
+                                <FileText className="h-3 w-3" />
+                                Entrega Digital (PDF)
+                              </span>
+                            ) : null}
+
+                            {tx && (
+                              <p className="truncate text-[11px] text-slate-500">
+                                <strong>{tx.provider}</strong>
+                                {tx.externalRef ? ` · ${tx.externalRef}` : ""}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="mt-3 flex items-center gap-2 border-t border-slate-200/70 pt-3">
+                            <select
+                              value={order.status}
+                              onChange={(e) => handleStatusChange(order.id, e.target.value)}
+                              className="flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 outline-none"
+                            >
+                              <option value="PENDING">PENDING</option>
+                              <option value="PAID">PAID</option>
+                              <option value="SHIPPED">SHIPPED</option>
+                              <option value="DELIVERED">DELIVERED</option>
+                              <option value="CANCELLED">CANCELLED</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => openShippingManager(order)}
+                              className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              Gestionar
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Vista escritorio en tabla */}
+                  <div className="hidden overflow-x-auto md:block">
                   <table className="w-full text-left text-sm">
                     <thead className="border-b border-slate-200 text-xs uppercase text-slate-500">
                       <tr>
@@ -1160,6 +1386,7 @@ export default function AdminDashboardPage() {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </div>
           </div>
@@ -1180,7 +1407,7 @@ export default function AdminDashboardPage() {
       {/* Modal de Gestión de Envío y Notificación */}
       {managingOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl">
+          <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 shadow-2xl sm:p-6">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-lg font-bold text-slate-950">
