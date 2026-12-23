@@ -136,11 +136,20 @@ function OrdersContent() {
         }
 
         if (isStripeReturn && returnedOrderId) {
-          await fetch("/api/payments/stripe/verify", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ orderId: returnedOrderId }),
-          }).catch(() => {});
+          const controller = new AbortController();
+          const timeoutId = setTimeout(() => controller.abort(), 12000);
+          try {
+            await fetch("/api/payments/stripe/verify", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ orderId: returnedOrderId }),
+              signal: controller.signal,
+            });
+          } catch {
+            // Si la verificación tarda demasiado, igual cargamos las órdenes
+          } finally {
+            clearTimeout(timeoutId);
+          }
         }
 
         let res = await fetch("/api/orders");

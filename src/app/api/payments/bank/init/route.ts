@@ -168,42 +168,40 @@ export async function POST(req: NextRequest) {
       return created;
     });
 
-    // 4. Enviar correos de confirmación (con PDF adjunto si aplica) al cliente y al administrador
-    try {
-      await sendOrderConfirmationEmails({
-        orderId: order.id,
-        customerName: payerName || user.name || "Cliente",
-        customerEmail: payerEmail || user.email,
-        paymentMethod: "MERCANTIL_PM",
-        reference: verification.bankReference || reference,
-        totalUsd: totalAmount,
-        totalVes: amountInVes,
-        exchangeRate: rate,
-        items: orderItemsData.map((item) => {
-          const prod = dbProducts.find((p) => p.id === item.productId);
-          return {
-            name: prod?.name || "Producto",
-            quantity: item.quantity,
-            unitPrice: item.unitPrice,
-            isDigital: Boolean(prod?.isDigital),
-            digitalFileUrl: prod?.digitalFileUrl || null,
-            digitalFileName: prod?.digitalFileName || null,
-          };
-        }),
-        shipping: shipping
-          ? {
-              name: shipping.name,
-              phone: shipping.phone,
-              state: shipping.state,
-              city: shipping.city,
-              address: shipping.address,
-              notes: shipping.notes,
-            }
-          : undefined,
-      });
-    } catch (emailError) {
+    // 4. Enviar correos de confirmación (con PDF adjunto si aplica) en segundo plano sin bloquear la respuesta
+    void sendOrderConfirmationEmails({
+      orderId: order.id,
+      customerName: payerName || user.name || "Cliente",
+      customerEmail: payerEmail || user.email,
+      paymentMethod: "MERCANTIL_PM",
+      reference: verification.bankReference || reference,
+      totalUsd: totalAmount,
+      totalVes: amountInVes,
+      exchangeRate: rate,
+      items: orderItemsData.map((item) => {
+        const prod = dbProducts.find((p) => p.id === item.productId);
+        return {
+          name: prod?.name || "Producto",
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          isDigital: Boolean(prod?.isDigital),
+          digitalFileUrl: prod?.digitalFileUrl || null,
+          digitalFileName: prod?.digitalFileName || null,
+        };
+      }),
+      shipping: shipping
+        ? {
+            name: shipping.name,
+            phone: shipping.phone,
+            state: shipping.state,
+            city: shipping.city,
+            address: shipping.address,
+            notes: shipping.notes,
+          }
+        : undefined,
+    }).catch((emailError) => {
       console.error("Error enviando correos de confirmación:", emailError);
-    }
+    });
 
     const digitalDownloads = dbProducts
       .filter((p) => p.isDigital && p.digitalFileUrl)

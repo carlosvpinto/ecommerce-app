@@ -205,39 +205,37 @@ export async function fulfillStripeCheckoutSession(
     "";
 
   if (emailToSend) {
-    try {
-      await sendOrderConfirmationEmails({
-        orderId: paidOrder.id,
-        customerName:
-          paidOrder.user?.name ||
-          session.customer_details?.name ||
-          "Cliente",
-        customerEmail: emailToSend,
-        paymentMethod: "STRIPE",
-        reference: externalRef,
-        totalUsd: Number(paidOrder.totalAmount),
-        items: paidOrder.items.map((item) => ({
-          name: item.product?.name || "Producto",
-          quantity: item.quantity,
-          unitPrice: Number(item.unitPrice),
-          isDigital: Boolean(item.product?.isDigital),
-          digitalFileUrl: item.product?.digitalFileUrl || null,
-          digitalFileName: item.product?.digitalFileName || null,
-        })),
-        shipping: paidOrder.shippingAddress
-          ? {
-              name: paidOrder.shippingName,
-              phone: paidOrder.shippingPhone,
-              state: paidOrder.shippingState,
-              city: paidOrder.shippingCity,
-              address: paidOrder.shippingAddress,
-              notes: paidOrder.shippingNotes,
-            }
-          : undefined,
-      });
-    } catch (emailErr) {
+    void sendOrderConfirmationEmails({
+      orderId: paidOrder.id,
+      customerName:
+        paidOrder.user?.name ||
+        session.customer_details?.name ||
+        "Cliente",
+      customerEmail: emailToSend,
+      paymentMethod: "STRIPE",
+      reference: externalRef,
+      totalUsd: Number(paidOrder.totalAmount),
+      items: paidOrder.items.map((item) => ({
+        name: item.product?.name || "Producto",
+        quantity: item.quantity,
+        unitPrice: Number(item.unitPrice),
+        isDigital: Boolean(item.product?.isDigital),
+        digitalFileUrl: item.product?.digitalFileUrl || null,
+        digitalFileName: item.product?.digitalFileName || null,
+      })),
+      shipping: paidOrder.shippingAddress
+        ? {
+            name: paidOrder.shippingName,
+            phone: paidOrder.shippingPhone,
+            state: paidOrder.shippingState,
+            city: paidOrder.shippingCity,
+            address: paidOrder.shippingAddress,
+            notes: paidOrder.shippingNotes,
+          }
+        : undefined,
+    }).catch((emailErr) => {
       console.error("Error enviando emails de Stripe:", emailErr);
-    }
+    });
   }
 
   return true;

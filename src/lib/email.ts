@@ -49,11 +49,84 @@ const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST || "smtp.gmail.com",
   port: Number(process.env.EMAIL_PORT || 465),
   secure: Number(process.env.EMAIL_PORT || 465) === 465,
+  connectionTimeout: 8000,
+  greetingTimeout: 8000,
+  socketTimeout: 15000,
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS,
   },
 });
+
+interface MailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
+function isEmailConfigured(): boolean {
+  if (process.env.RESEND_API_KEY) return true;
+  return Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
+}
+
+async function deliverEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  attachments?: MailAttachment[];
+}): Promise<void> {
+  const storeName = process.env.STORE_NAME || "MiTienda";
+  const resendApiKey = process.env.RESEND_API_KEY?.trim();
+
+  if (resendApiKey) {
+    const fromAddr =
+      process.env.RESEND_FROM_EMAIL?.trim() || "onboarding@resend.dev";
+    const fromHeader = fromAddr.includes("<")
+      ? fromAddr
+      : `${storeName} <${fromAddr}>`;
+
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: fromHeader,
+        to: [params.to],
+        subject: params.subject,
+        html: params.html,
+        ...(params.attachments && params.attachments.length > 0
+          ? {
+              attachments: params.attachments.map((att) => ({
+                filename: att.filename,
+                content: att.content.toString("base64"),
+              })),
+            }
+          : {}),
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`Resend HTTP ${res.status}: ${errBody}`);
+    }
+    return;
+  }
+
+  const fromEmail = process.env.EMAIL_USER;
+  if (!fromEmail || !process.env.EMAIL_PASS) {
+    throw new Error("Configuración de correo incompleta (RESEND_API_KEY o EMAIL_USER/EMAIL_PASS).");
+  }
+
+  await transporter.sendMail({
+    from: `"${storeName}" <${fromEmail}>`,
+    to: params.to,
+    subject: params.subject,
+    html: params.html,
+    attachments: params.attachments,
+  });
+}
 
 const SHIPPING_STATUS_COPY: Record<
   string,
@@ -180,8 +253,8 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
   const adminEmail = process.env.ADMIN_EMAIL || fromEmail;
   const storeName = process.env.STORE_NAME || "MiTienda";
 
-  if (!fromEmail || !process.env.EMAIL_PASS) {
-    console.warn("EMAIL_USER o EMAIL_PASS no configurados; se omite envío de correo.");
+  if (!isEmailConfigured()) {
+    console.warn("Correo no configurado (RESEND_API_KEY o EMAIL_USER/EMAIL_PASS); se omite envío.");
     return;
   }
 
@@ -288,8 +361,7 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
   `;
 
   await Promise.all([
-    transporter.sendMail({
-      from: `"${storeName}" <${fromEmail}>`,
+    deliverEmail({
       to: input.customerEmail,
       subject:
         digitalItems.length > 0
@@ -299,8 +371,7 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
       attachments: pdfAttachments,
     }),
     adminEmail
-      ? transporter.sendMail({
-          from: `"${storeName}" <${fromEmail}>`,
+      ? deliverEmail({
           to: adminEmail,
           subject: `[Nueva Venta] Orden #${shortId} - ${formatUsd(input.totalUsd)}`,
           html: adminHtml,
@@ -312,11 +383,10 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
 export async function sendOrderActivityEmail(
   input: SendOrderActivityEmailInput
 ): Promise<boolean> {
-  const fromEmail = process.env.EMAIL_USER;
   const storeName = process.env.STORE_NAME || "MiTienda";
 
-  if (!fromEmail || !process.env.EMAIL_PASS || !input.customerEmail) {
-    console.warn("Falta configuración SMTP o correo destino; se omite notificación.");
+  if (!isEmailConfigured() || !input.customerEmail) {
+    console.warn("Falta configuración de correo o correo destino; se omite notificación.");
     return false;
   }
 
@@ -380,8 +450,7 @@ export async function sendOrderActivityEmail(
     </div>
   `;
 
-  await transporter.sendMail({
-    from: `"${storeName}" <${fromEmail}>`,
+  await deliverEmail({
     to: input.customerEmail,
     subject: `[${statusInfo.badge}] Pedido #${shortId} - ${storeName}`,
     html,
@@ -412,11 +481,10 @@ function escapeHtml(text: string): string {
 export async function sendPromotionalEmail(
   input: SendPromotionalEmailInput
 ): Promise<boolean> {
-  const fromEmail = process.env.EMAIL_USER;
   const storeName = process.env.STORE_NAME || "MiTienda";
 
-  if (!fromEmail || !process.env.EMAIL_PASS || !input.toEmail) {
-    throw new Error("Configuración SMTP incompleta (EMAIL_USER / EMAIL_PASS).");
+  if (!isEmailConfigured() || !input.toEmail) {
+    throw new Error("Configuración de correo incompleta (RESEND_API_KEY o EMAIL_USER/EMAIL_PASS).");
   }
 
   const safeName = escapeHtml(input.customerName || "Cliente");
@@ -467,8 +535,7 @@ export async function sendPromotionalEmail(
     </div>
   `;
 
-  await transporter.sendMail({
-    from: `"${storeName}" <${fromEmail}>`,
+  await deliverEmail({
     to: input.toEmail,
     subject: input.subject,
     html,
