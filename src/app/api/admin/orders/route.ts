@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { getAuthenticatedUser } from "@/modules/auth/server-session";
 import { sendOrderActivityEmail } from "@/lib/email";
+import { cleanupAbandonedStripeOrders } from "@/modules/payments/stripe.service";
 
 function isAdminEmail(email?: string | null): boolean {
   if (!email) return false;
@@ -35,7 +36,11 @@ export async function GET() {
       return NextResponse.json({ error: "Acceso denegado" }, { status: 403 });
     }
 
+    // Purgar intentos fallidos/abandonados de Stripe y mostrar solo órdenes reales
+    await cleanupAbandonedStripeOrders().catch(() => {});
+
     const orders = await db.order.findMany({
+      where: { status: { not: "PENDING" } },
       orderBy: { createdAt: "desc" },
       include: {
         user: {

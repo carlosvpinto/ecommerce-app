@@ -135,16 +135,21 @@ function OrdersContent() {
           await ensureServerSession(auth.currentUser);
         }
 
+        let verifiedStatus: string | null = null;
         if (isStripeReturn && returnedOrderId) {
           const controller = new AbortController();
           const timeoutId = setTimeout(() => controller.abort(), 12000);
           try {
-            await fetch("/api/payments/stripe/verify", {
+            const verifyRes = await fetch("/api/payments/stripe/verify", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ orderId: returnedOrderId }),
               signal: controller.signal,
             });
+            if (verifyRes.ok) {
+              const verifyData = await verifyRes.json();
+              verifiedStatus = verifyData?.status || null;
+            }
           } catch {
             // Si la verificación tarda demasiado, igual cargamos las órdenes
           } finally {
@@ -173,7 +178,7 @@ function OrdersContent() {
               setBannerOrderId(target.id);
               clearCart();
               window.history.replaceState(null, "", "/orders");
-            } else if (target && target.status === "PENDING") {
+            } else if (verifiedStatus === "PENDING") {
               setBannerState("pending");
             }
           } else {

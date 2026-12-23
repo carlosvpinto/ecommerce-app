@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthenticatedUser } from "@/modules/auth/server-session";
+import { cleanupAbandonedStripeOrders } from "@/modules/payments/stripe.service";
 
 export async function GET() {
   try {
@@ -12,8 +13,14 @@ export async function GET() {
       );
     }
 
+    // Limpiar intentos fallidos/abandonados de Stripe antes de listar compras reales
+    await cleanupAbandonedStripeOrders(user.id).catch(() => {});
+
     const orders = await db.order.findMany({
-      where: { userId: user.id },
+      where: {
+        userId: user.id,
+        status: { not: "PENDING" },
+      },
       orderBy: { createdAt: "desc" },
       include: {
         items: {

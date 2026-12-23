@@ -1,7 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { stripe } from "@/lib/stripe";
-import { fulfillStripeCheckoutSession } from "@/modules/payments/stripe.service";
+import {
+  deletePendingOrder,
+  fulfillStripeCheckoutSession,
+} from "@/modules/payments/stripe.service";
 
 export async function POST(req: NextRequest) {
   const rawBody = await req.text();
@@ -26,6 +29,11 @@ export async function POST(req: NextRequest) {
   if (event.type === "checkout.session.completed") {
     const session = event.data.object as Stripe.Checkout.Session;
     await fulfillStripeCheckoutSession(session);
+  } else if (event.type === "checkout.session.expired") {
+    const session = event.data.object as Stripe.Checkout.Session;
+    if (session.metadata?.orderId) {
+      await deletePendingOrder(session.metadata.orderId).catch(() => {});
+    }
   }
 
   return NextResponse.json({ received: true }, { status: 200 });

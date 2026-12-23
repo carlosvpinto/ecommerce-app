@@ -13,12 +13,72 @@ export interface CheckoutShippingInput {
   notes?: string;
 }
 
+export async function deletePendingOrder(orderId: string, userId?: string) {
+  const target = await db.order.findFirst({
+    where: {
+      id: orderId,
+      status: "PENDING",
+      ...(userId ? { userId } : {}),
+    },
+    select: { id: true },
+  });
+
+  if (!target) return false;
+
+  await db.$transaction([
+    db.paymentTransaction.deleteMany({ where: { orderId: target.id } }),
+    db.order.deleteMany({ where: { id: target.id, status: "PENDING" } }),
+  ]);
+
+  return true;
+}
+
+/**
+ * Elimina órdenes PENDING huérfanas de intentos fallidos o abandonados en Stripe
+ * (nunca toca órdenes PAID, SHIPPED o DELIVERED).
+ */
+export async function cleanupAbandonedStripeOrders(userId?: string) {
+  const cutoff = new Date(Date.now() - 30 * 60 * 1000); // 30 minutos
+  const staleOrders = await db.order.findMany({
+    where: {
+      status: "PENDING",
+      ...(userId ? { userId } : {}),
+      OR: [
+        { createdAt: { lt: cutoff } },
+        {
+          transactions: {
+            some: {
+              provider: "STRIPE",
+              status: "INITIATED",
+              externalRef: null,
+            },
+          },
+        },
+      ],
+    },
+    select: { id: true },
+  });
+
+  if (staleOrders.length === 0) return 0;
+
+  const ids = staleOrders.map((o) => o.id);
+  await db.$transaction([
+    db.paymentTransaction.deleteMany({ where: { orderId: { in: ids } } }),
+    db.order.deleteMany({ where: { id: { in: ids }, status: "PENDING" } }),
+  ]);
+
+  return ids.length;
+}
+
 export async function createStripeCheckout(
   userId: string,
   items: { productId: string; quantity: number }[],
   baseUrl: string,
   shipping?: CheckoutShippingInput
 ) {
+  // Limpiar intentos fallidos o abandonados previos de este usuario
+  await cleanupAbandonedStripeOrders(userId).catch(() => {});
+
   const productIds = items.map((i) => i.productId);
   const dbProducts = await db.product.findMany({
     where: { id: { in: productIds }, active: true },
@@ -102,29 +162,36 @@ export async function createStripeCheckout(
     });
   });
 
-  const session = await stripe.checkout.sessions.create(
-    {
-      mode: "payment",
-      line_items: orderItemsData.map((item) => ({
-        price_data: {
-          currency: "usd",
-          product_data: {
-            name: item.name,
-            images: item.imageUrl ? [item.imageUrl] : [],
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create(
+      {
+        mode: "payment",
+        line_items: orderItemsData.map((item) => ({
+          price_data: {
+            currency: "usd",
+            product_data: {
+              name: item.name,
+              images: item.imageUrl ? [item.imageUrl] : [],
+            },
+            unit_amount: Math.round(item.unitPrice * 100),
           },
-          unit_amount: Math.round(item.unitPrice * 100),
+          quantity: item.quantity,
+        })),
+        metadata: {
+          orderId: order.id,
+          transactionId: order.transactions[0].id,
         },
-        quantity: item.quantity,
-      })),
-      metadata: {
-        orderId: order.id,
-        transactionId: order.transactions[0].id,
+        success_url: `${baseUrl}/orders?stripe=success&orderId=${order.id}`,
+        cancel_url: `${baseUrl}/checkout?stripe=cancelled&orderId=${order.id}`,
       },
-      success_url: `${baseUrl}/orders?stripe=success&orderId=${order.id}`,
-      cancel_url: `${baseUrl}/checkout?stripe=cancelled`,
-    },
-    { idempotencyKey }
-  );
+      { idempotencyKey }
+    );
+  } catch (stripeErr) {
+    // Si Stripe falla al crear la sesión, eliminar de inmediato la orden PENDING para no dejar duplicados
+    await deletePendingOrder(order.id).catch(() => {});
+    throw stripeErr;
+  }
 
   await db.paymentTransaction.update({
     where: { id: order.transactions[0].id },
