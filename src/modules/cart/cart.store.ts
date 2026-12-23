@@ -9,6 +9,7 @@ export interface CartItem {
   name: string;
   price: number;
   imageUrl?: string | null;
+  isDigital?: boolean;
   quantity: number;
 }
 

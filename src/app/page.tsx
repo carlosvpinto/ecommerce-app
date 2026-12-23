@@ -26,8 +26,15 @@ async function ProductGrid() {
         <ProductCard
           key={p.id}
           product={{
-            ...p,
+            id: p.id,
+            slug: p.slug,
+            name: p.name,
+            description: p.description,
             price: Number(p.price),
+            stock: p.stock,
+            imageUrl: p.imageUrl,
+            images: p.images,
+            isDigital: p.isDigital,
           }}
         />
       ))}

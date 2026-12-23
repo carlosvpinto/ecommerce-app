@@ -3,15 +3,26 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireAdmin } from "@/modules/auth/admin-guard";
 
-const productSchema = z.object({
-  name: z.string().min(2, "El nombre es muy corto"),
-  description: z.string().optional(),
-  price: z.coerce.number().positive("El precio debe ser mayor a 0"),
-  stock: z.coerce.number().int().min(0, "El stock no puede ser negativo"),
-  imageUrl: z.string().url().optional().or(z.literal("")),
-  images: z.array(z.string().url()).max(3, "Máximo 3 imágenes").optional().default([]),
-  active: z.boolean().default(true),
-});
+const productSchema = z
+  .object({
+    name: z.string().min(2, "El nombre es muy corto"),
+    description: z.string().optional(),
+    price: z.coerce.number().positive("El precio debe ser mayor a 0"),
+    stock: z.coerce.number().int().min(0, "El stock no puede ser negativo").default(999),
+    imageUrl: z.string().url().optional().or(z.literal("")),
+    images: z.array(z.string().url()).max(3, "Máximo 3 imágenes").optional().default([]),
+    isDigital: z.boolean().optional().default(false),
+    digitalFileUrl: z.string().url().nullable().optional().or(z.literal("")),
+    digitalFileName: z.string().max(255).nullable().optional().or(z.literal("")),
+    active: z.boolean().default(true),
+  })
+  .refine(
+    (data) => !data.isDigital || Boolean(data.digitalFileUrl),
+    {
+      message: "Debes subir un archivo PDF para publicar un producto digital.",
+      path: ["digitalFileUrl"],
+    }
+  );
 
 function generateSlug(name: string) {
   return (
@@ -58,7 +69,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { name, description, price, stock, images, imageUrl, active } = parsed.data;
+    const {
+      name,
+      description,
+      price,
+      stock,
+      images,
+      imageUrl,
+      isDigital,
+      digitalFileUrl,
+      digitalFileName,
+      active,
+    } = parsed.data;
     const cleanImages = images.filter(Boolean).slice(0, 3);
     const coverImage = cleanImages[0] || imageUrl || null;
 
@@ -68,9 +90,12 @@ export async function POST(req: NextRequest) {
         name,
         description: description || null,
         price,
-        stock,
+        stock: isDigital ? Math.max(stock, 999) : stock,
         imageUrl: coverImage,
         images: cleanImages.length > 0 ? cleanImages : coverImage ? [coverImage] : [],
+        isDigital,
+        digitalFileUrl: isDigital ? digitalFileUrl || null : null,
+        digitalFileName: isDigital ? digitalFileName || null : null,
         active,
       },
     });

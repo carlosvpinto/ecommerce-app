@@ -1,9 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminAuth } from "@/lib/firebase/admin";
 import { db } from "@/lib/db";
+import { getAuthenticatedUser } from "@/modules/auth/server-session";
 
 const SESSION_COOKIE_NAME = "__session";
 const EXPIRES_IN_MS = 60 * 60 * 24 * 5 * 1000; // 5 días
+
+export async function GET() {
+  const user = await getAuthenticatedUser();
+  return NextResponse.json({ authenticated: Boolean(user) }, { status: 200 });
+}
 
 export async function POST(req: NextRequest) {
   try {

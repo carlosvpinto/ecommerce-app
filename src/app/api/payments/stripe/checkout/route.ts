@@ -12,14 +12,16 @@ const checkoutSchema = z.object({
       })
     )
     .min(1, "El carrito no puede estar vacío"),
-  shipping: z.object({
-    name: z.string().min(2, "Indica quién recibe el envío"),
-    phone: z.string().min(7, "Indica un teléfono de contacto"),
-    state: z.string().min(2, "Indica el estado"),
-    city: z.string().min(2, "Indica la ciudad"),
-    address: z.string().min(5, "Indica la dirección exacta o agencia"),
-    notes: z.string().optional().default(""),
-  }),
+  shipping: z
+    .object({
+      name: z.string().min(2, "Indica quién recibe el envío"),
+      phone: z.string().min(7, "Indica un teléfono de contacto"),
+      state: z.string().min(2, "Indica el estado"),
+      city: z.string().min(2, "Indica la ciudad"),
+      address: z.string().min(5, "Indica la dirección exacta o agencia"),
+      notes: z.string().optional().default(""),
+    })
+    .optional(),
 });
 
 export async function POST(req: NextRequest) {

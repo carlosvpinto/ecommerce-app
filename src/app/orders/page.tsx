@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/layout/Navbar";
 import { formatUsd, formatVes } from "@/lib/format";
+import { useExchangeRate } from "@/lib/useExchangeRate";
+import { auth } from "@/lib/firebase/client";
+import { ensureServerSession } from "@/modules/auth/auth.service";
 import { useCartStore } from "@/modules/cart/cart.store";
 import {
   Package,
@@ -19,14 +22,20 @@ import {
   MapPin,
   Box,
   X,
+  FileText,
+  Download,
 } from "lucide-react";
 
 interface OrderItemDTO {
   id: string;
+  productId: string;
   quantity: number;
   unitPrice: number;
   productName: string;
   productImage: string | null;
+  isDigital: boolean;
+  hasDigitalFile: boolean;
+  digitalFileName: string | null;
 }
 
 interface OrderDTO {
@@ -107,8 +116,9 @@ function OrdersContent() {
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [exchangeRate, setExchangeRate] = useState<number | null>(null);
+  const exchangeRate = useExchangeRate();
   const [bannerState, setBannerState] = useState<"none" | "success" | "pending">("none");
+  const [bannerOrderId, setBannerOrderId] = useState<string | null>(null);
 
   useEffect(() => {
     if (hasLoadedRef.current) return;
@@ -119,15 +129,12 @@ function OrdersContent() {
       searchParams.get("status") === "success";
     const returnedOrderId = searchParams.get("orderId");
 
-    fetch("/api/exchange-rate")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.rate) setExchangeRate(data.rate);
-      })
-      .catch(() => {});
-
     async function syncAndLoadOrders() {
       try {
+        if (auth.currentUser) {
+          await ensureServerSession(auth.currentUser);
+        }
+
         if (isStripeReturn && returnedOrderId) {
           await fetch("/api/payments/stripe/verify", {
             method: "POST",
@@ -136,7 +143,13 @@ function OrdersContent() {
           }).catch(() => {});
         }
 
-        const res = await fetch("/api/orders");
+        let res = await fetch("/api/orders");
+        if (res.status === 401 && auth.currentUser) {
+          const synced = await ensureServerSession(auth.currentUser, true);
+          if (synced) {
+            res = await fetch("/api/orders");
+          }
+        }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error cargando órdenes");
 
@@ -148,6 +161,7 @@ function OrdersContent() {
             const target = loadedOrders.find((o) => o.id === returnedOrderId);
             if (target && ["PAID", "SHIPPED", "DELIVERED"].includes(target.status)) {
               setBannerState("success");
+              setBannerOrderId(target.id);
               clearCart();
               window.history.replaceState(null, "", "/orders");
             } else if (target && target.status === "PENDING") {
@@ -155,6 +169,7 @@ function OrdersContent() {
             }
           } else {
             setBannerState("success");
+            setBannerOrderId(loadedOrders[0]?.id || null);
             clearCart();
             window.history.replaceState(null, "", "/orders");
           }
@@ -169,14 +184,21 @@ function OrdersContent() {
     syncAndLoadOrders();
   }, [searchParams, clearCart]);
 
-  // Ocultar automáticamente el banner de compra exitosa después de 8 segundos
+  const bannerOrder = bannerOrderId
+    ? orders.find((o) => o.id === bannerOrderId) || null
+    : null;
+  const bannerDigitalItems = bannerOrder
+    ? bannerOrder.items.filter((i) => i.isDigital && i.hasDigitalFile)
+    : [];
+
+  // Ocultar automáticamente el banner de compra exitosa después de 8 segundos (salvo si trae descarga directa)
   useEffect(() => {
-    if (bannerState !== "success") return;
+    if (bannerState !== "success" || bannerDigitalItems.length > 0) return;
     const timer = setTimeout(() => {
       setBannerState("none");
     }, 8000);
     return () => clearTimeout(timer);
-  }, [bannerState]);
+  }, [bannerState, bannerDigitalItems.length]);
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-10">
@@ -198,13 +220,30 @@ function OrdersContent() {
 
       {bannerState === "success" && (
         <div className="mb-6 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-emerald-950 shadow-sm">
-          <div className="flex items-center gap-3">
-            <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
             <div>
               <p className="font-semibold">¡Compra realizada con éxito!</p>
               <p className="text-sm text-emerald-700">
-                Tu pago fue procesado correctamente. Te notificaremos por correo cada avance de tu envío.
+                {bannerDigitalItems.length > 0
+                  ? "Tu pago fue verificado. Ya puedes descargar tu archivo PDF aquí y también te lo enviamos a tu correo."
+                  : "Tu pago fue procesado correctamente. Te notificaremos por correo cada avance de tu envío."}
               </p>
+              {bannerOrder && bannerDigitalItems.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {bannerDigitalItems.map((item) => (
+                    <a
+                      key={item.id}
+                      href={`/api/orders/${bannerOrder.id}/download/${item.productId}`}
+                      download={item.digitalFileName || `${item.productName}.pdf`}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-700"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Descargar {item.productName} (PDF)
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
           <button
@@ -354,8 +393,22 @@ function OrdersContent() {
                   </span>
                 </div>
 
-                {/* Progreso de Envío y Datos de Entrega */}
-                {!isCancelled && order.status !== "PENDING" && (
+                {/* Progreso de Envío o Entrega Digital */}
+                {!isCancelled &&
+                  order.status !== "PENDING" &&
+                  (order.items.length > 0 && order.items.every((i) => i.isDigital) ? (
+                    <div className="border-b border-slate-100 bg-indigo-50/40 px-5 py-3.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-indigo-900">
+                          <FileText className="h-3.5 w-3.5 text-indigo-600" />
+                          Entrega Digital Disponible
+                        </span>
+                        <span className="text-slate-600">
+                          También enviado a tu correo electrónico
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
                   <div className="border-b border-slate-100 bg-indigo-50/30 px-5 py-4">
                     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                       <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-indigo-900">
@@ -411,42 +464,69 @@ function OrdersContent() {
                       </div>
                     )}
                   </div>
-                )}
+                  ))}
 
                 {/* Productos */}
                 <div className="divide-y divide-slate-100 px-5">
-                  {order.items.map((item) => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between py-3.5 text-sm"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
-                          {item.productImage ? (
-                            <img
-                              src={item.productImage}
-                              alt={item.productName}
-                              className="h-full w-full object-contain p-1"
-                            />
-                          ) : (
-                            <Package className="h-5 w-5 text-slate-400" />
-                          )}
+                  {order.items.map((item) => {
+                    const canDownload =
+                      item.isDigital &&
+                      item.hasDigitalFile &&
+                      ["PAID", "SHIPPED", "DELIVERED"].includes(order.status);
+
+                    return (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3.5 text-sm"
+                      >
+                        <div className="flex items-center gap-3">
+                          <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
+                            {item.productImage ? (
+                              <img
+                                src={item.productImage}
+                                alt={item.productName}
+                                className="h-full w-full object-contain p-1"
+                              />
+                            ) : (
+                              <Package className="h-5 w-5 text-slate-400" />
+                            )}
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-1.5">
+                              <p className="font-medium text-slate-950">
+                                {item.productName}
+                              </p>
+                              {item.isDigital && (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                  <FileText className="h-2.5 w-2.5" />
+                                  PDF
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-500">
+                              Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
+                            </p>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-medium text-slate-950">
-                            {item.productName}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
+
+                        <div className="flex items-center gap-3">
+                          {canDownload && (
+                            <a
+                              href={`/api/orders/${order.id}/download/${item.productId}`}
+                              download={item.digitalFileName || `${item.productName}.pdf`}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                              Descargar PDF
+                            </a>
+                          )}
+                          <p className="font-semibold text-slate-900">
+                            {formatUsd(item.unitPrice * item.quantity)}
                           </p>
                         </div>
                       </div>
-
-                      <p className="font-semibold text-slate-900">
-                        {formatUsd(item.unitPrice * item.quantity)}
-                      </p>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
 
                 {/* Total */}

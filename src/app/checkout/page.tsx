@@ -4,9 +4,11 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
+import { ensureServerSession } from "@/modules/auth/auth.service";
 import { Navbar } from "@/components/layout/Navbar";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { formatUsd, formatVes } from "@/lib/format";
+import { useExchangeRate } from "@/lib/useExchangeRate";
 import {
   CreditCard,
   Building2,
@@ -23,6 +25,8 @@ import {
   MapPin,
   Pencil,
   Save,
+  FileText,
+  Download,
 } from "lucide-react";
 
 const PM_BANK = process.env.NEXT_PUBLIC_PM_BANK || "Banco Mercantil (0105)";
@@ -84,8 +88,8 @@ export default function CheckoutPage() {
   const [payerPhone, setPayerPhone] = useState("");
   const [reference, setReference] = useState("");
 
-  // Tasa de cambio BCV (tiempo real)
-  const [exchangeRate, setExchangeRate] = useState<number | null>(null);
+  // Tasa de cambio BCV (tiempo real, compartida)
+  const exchangeRate = useExchangeRate();
 
   const loadSavedShipping = async () => {
     try {
@@ -116,26 +120,22 @@ export default function CheckoutPage() {
   useEffect(() => {
     setTrxDate(new Date().toISOString().split("T")[0]);
 
-    fetch("/api/exchange-rate")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.rate) setExchangeRate(data.rate);
-      })
-      .catch(() => {});
-
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         setPayerName((prev) => prev || firebaseUser.displayName || "");
         setPayerEmail((prev) => prev || firebaseUser.email || "");
         setShippingName((prev) => prev || firebaseUser.displayName || "");
-        loadSavedShipping();
-        // Reintento breve por si la cookie __session termina de crearse justo tras el login
-        setTimeout(loadSavedShipping, 900);
+        const synced = await ensureServerSession(firebaseUser);
+        if (synced) {
+          await loadSavedShipping();
+        }
       }
     });
 
     return () => unsubscribe();
   }, []);
+
+  const isAllDigital = items.length > 0 && items.every((i) => Boolean(i.isDigital));
 
   const totalVes = exchangeRate ? totalAmount() * exchangeRate : null;
 
@@ -151,6 +151,12 @@ export default function CheckoutPage() {
     open: boolean;
     orderId: string;
     bankReference: string;
+    digitalDownloads?: {
+      productId: string;
+      name: string;
+      fileName: string;
+      downloadUrl: string;
+    }[];
   } | null>(null);
 
   const payloadItems = items.map((i) => ({
@@ -185,6 +191,7 @@ export default function CheckoutPage() {
 
   const validateShipping = (): boolean => {
     setShippingError(null);
+    if (isAllDigital) return true;
     if (
       shippingName.trim().length < 2 ||
       shippingPhone.trim().length < 7 ||
@@ -201,20 +208,26 @@ export default function CheckoutPage() {
     return true;
   };
 
-  const getShippingPayload = () => ({
-    name: shippingName.trim(),
-    phone: shippingPhone.trim(),
-    state: shippingState.trim(),
-    city: shippingCity.trim(),
-    address: shippingAddress.trim(),
-    notes: shippingNotes.trim(),
-  });
+  const getShippingPayload = () => {
+    if (isAllDigital) return undefined;
+    return {
+      name: shippingName.trim(),
+      phone: shippingPhone.trim(),
+      state: shippingState.trim(),
+      city: shippingCity.trim(),
+      address: shippingAddress.trim(),
+      notes: shippingNotes.trim(),
+    };
+  };
 
   const handleSaveShippingOnly = async () => {
     if (!validateShipping()) return;
     setSavingShipping(true);
     setShippingSavedMsg(false);
     try {
+      if (auth.currentUser) {
+        await ensureServerSession(auth.currentUser);
+      }
       const res = await fetch("/api/profile/shipping", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -241,6 +254,9 @@ export default function CheckoutPage() {
 
     setLoading(true);
     try {
+      if (auth.currentUser) {
+        await ensureServerSession(auth.currentUser);
+      }
       const res = await fetch("/api/payments/stripe/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -270,6 +286,9 @@ export default function CheckoutPage() {
 
     setLoading(true);
     try {
+      if (auth.currentUser) {
+        await ensureServerSession(auth.currentUser);
+      }
       const res = await fetch("/api/payments/bank/init", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -302,6 +321,9 @@ export default function CheckoutPage() {
           open: true,
           orderId: data.orderId,
           bankReference: data.bankReference,
+          digitalDownloads: Array.isArray(data.digitalDownloads)
+            ? data.digitalDownloads
+            : [],
         });
       } else {
         setErrorModal({
@@ -365,7 +387,15 @@ export default function CheckoutPage() {
                       className="flex items-center justify-between border-b border-slate-100 pb-3"
                     >
                       <div>
-                        <p className="font-medium text-slate-900">{item.name}</p>
+                        <div className="flex items-center gap-1.5">
+                          <p className="font-medium text-slate-900">{item.name}</p>
+                          {item.isDigital && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                              <FileText className="h-2.5 w-2.5" />
+                              PDF
+                            </span>
+                          )}
+                        </div>
                         <p className="text-xs text-slate-500">
                           {formatUsd(item.price)} c/u
                           {exchangeRate && (
@@ -420,7 +450,27 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Tarjeta de Dirección de Envío */}
+              {/* Tarjeta de Dirección de Envío o Entrega Digital */}
+              {isAllDigital ? (
+                <div className="rounded-2xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50/70 to-white p-6 shadow-sm">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-xs">
+                      <FileText className="h-4 w-4" />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold text-slate-950">
+                        Entrega Digital Inmediata (PDF)
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                        Este pedido solo contiene productos digitales en PDF, por lo que no
+                        necesitas ingresar dirección física. Al verificarse tu pago podrás{" "}
+                        <strong>descargar el archivo al instante</strong> y también lo recibirás
+                        adjunto en tu correo electrónico.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : (
               <div className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -580,6 +630,7 @@ export default function CheckoutPage() {
                   </div>
                 )}
               </div>
+              )}
             </div>
 
             {/* Columna derecha: Selector de Pasarela */}
@@ -945,9 +996,11 @@ export default function CheckoutPage() {
             </div>
             <h2 className="mb-2 text-2xl font-bold text-slate-950">¡Compra Exitosa!</h2>
             <p className="mb-4 text-sm text-slate-500">
-              Tu pago ha sido verificado con Banco Mercantil y tu dirección quedó guardada.
+              {successModal.digitalDownloads && successModal.digitalDownloads.length > 0
+                ? "Tu pago ha sido verificado con Banco Mercantil. Ya puedes descargar tu archivo PDF y también te lo enviamos a tu correo."
+                : "Tu pago ha sido verificado con Banco Mercantil y tu dirección quedó guardada."}
             </p>
-            <div className="mb-6 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p>
                 Orden: <strong className="font-mono">#{successModal.orderId.slice(-8)}</strong>
               </p>
@@ -955,6 +1008,21 @@ export default function CheckoutPage() {
                 Referencia: <strong className="font-mono">{successModal.bankReference}</strong>
               </p>
             </div>
+            {successModal.digitalDownloads && successModal.digitalDownloads.length > 0 && (
+              <div className="mb-4 space-y-2">
+                {successModal.digitalDownloads.map((dl) => (
+                  <a
+                    key={dl.productId}
+                    href={dl.downloadUrl}
+                    download={dl.fileName}
+                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-indigo-600/20 transition hover:from-indigo-700 hover:to-violet-700"
+                  >
+                    <Download className="h-4 w-4" />
+                    Descargar {dl.name} (PDF)
+                  </a>
+                ))}
+              </div>
+            )}
             <Link
               href="/orders"
               className="block w-full rounded-xl bg-slate-950 py-3 text-sm font-bold text-white transition hover:bg-indigo-600"

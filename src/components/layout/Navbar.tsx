@@ -5,7 +5,11 @@ import { useEffect, useState } from "react";
 import { onAuthStateChanged, User } from "firebase/auth";
 import { ShoppingCart, LogIn, LogOut, ShieldCheck, PackageCheck } from "lucide-react";
 import { auth } from "@/lib/firebase/client";
-import { loginWithGoogle, logoutUser } from "@/modules/auth/auth.service";
+import {
+  ensureServerSession,
+  loginWithGoogle,
+  logoutUser,
+} from "@/modules/auth/auth.service";
 import { useCartStore } from "@/modules/cart/cart.store";
 
 export function Navbar() {
@@ -18,6 +22,9 @@ export function Navbar() {
     setMounted(true);
     const unsubscribe = onAuthStateChanged(auth, (currentUser) => {
       setUser(currentUser);
+      if (currentUser) {
+        void ensureServerSession(currentUser);
+      }
     });
     return () => unsubscribe();
   }, []);

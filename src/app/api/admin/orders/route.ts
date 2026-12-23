@@ -43,7 +43,7 @@ export async function GET() {
         },
         items: {
           include: {
-            product: { select: { name: true } },
+            product: { select: { name: true, isDigital: true } },
           },
         },
         transactions: {
@@ -86,7 +86,10 @@ export async function GET() {
         id: item.id,
         quantity: item.quantity,
         unitPrice: Number(item.unitPrice),
-        product: { name: item.product?.name || "Producto" },
+        product: {
+          name: item.product?.name || "Producto",
+          isDigital: Boolean(item.product?.isDigital),
+        },
       })),
       transactions: order.transactions,
     }));

@@ -5,6 +5,9 @@ export interface OrderEmailItem {
   name: string;
   quantity: number;
   unitPrice: number;
+  isDigital?: boolean;
+  digitalFileUrl?: string | null;
+  digitalFileName?: string | null;
 }
 
 export interface ShippingAddressSnapshot {
@@ -121,6 +124,57 @@ function buildShippingBlock(shipping?: ShippingAddressSnapshot) {
   `;
 }
 
+function sanitizeAttachmentName(
+  rawName: string | null | undefined,
+  fallbackName: string
+): string {
+  const base = (rawName || fallbackName || "producto-digital")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._ -]/g, "_")
+    .trim();
+  const ensured = base.length > 0 ? base : "producto-digital";
+  return ensured.toLowerCase().endsWith(".pdf") ? ensured : `${ensured}.pdf`;
+}
+
+async function fetchPdfAttachments(items: OrderEmailItem[]) {
+  const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024; // 20 MB (límite seguro para SMTP)
+  const seenUrls = new Set<string>();
+  const attachments: {
+    filename: string;
+    content: Buffer;
+    contentType: string;
+  }[] = [];
+
+  for (const item of items) {
+    if (!item.isDigital || !item.digitalFileUrl) continue;
+    if (seenUrls.has(item.digitalFileUrl)) continue;
+    seenUrls.add(item.digitalFileUrl);
+
+    try {
+      const res = await fetch(item.digitalFileUrl, { cache: "no-store" });
+      if (!res.ok) {
+        console.warn(`No se pudo descargar PDF para adjuntar (${item.name}): HTTP ${res.status}`);
+        continue;
+      }
+      const arrayBuffer = await res.arrayBuffer();
+      if (arrayBuffer.byteLength > MAX_ATTACHMENT_BYTES) {
+        console.warn(`PDF demasiado grande para adjuntar por correo (${item.name})`);
+        continue;
+      }
+      attachments.push({
+        filename: sanitizeAttachmentName(item.digitalFileName, item.name),
+        content: Buffer.from(arrayBuffer),
+        contentType: "application/pdf",
+      });
+    } catch (err) {
+      console.error(`Error descargando PDF para adjunto (${item.name}):`, err);
+    }
+  }
+
+  return attachments;
+}
+
 export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
   const fromEmail = process.env.EMAIL_USER;
   const adminEmail = process.env.ADMIN_EMAIL || fromEmail;
@@ -143,6 +197,38 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
            Equivalente pagado: <strong>${formatVes(input.totalVes)}</strong>
            ${input.exchangeRate ? `(Tasa: ${input.exchangeRate.toFixed(2)})` : ""}
          </p>`
+      : "";
+
+  const digitalItems = input.items.filter((i) => i.isDigital && i.digitalFileUrl);
+  const allDigital =
+    input.items.length > 0 && input.items.every((i) => Boolean(i.isDigital));
+  const pdfAttachments = await fetchPdfAttachments(digitalItems);
+
+  const digitalBlockHtml =
+    digitalItems.length > 0
+      ? `
+    <div style="margin-top:20px;padding:14px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;font-size:13px;color:#1e1b4b;">
+      <p style="margin:0 0 6px;font-weight:700;color:#312e81;">Tus productos digitales (PDF) están listos:</p>
+      <ul style="margin:0;padding-left:18px;">
+        ${digitalItems
+          .map(
+            (d) =>
+              `<li style="margin:3px 0;"><strong>${d.name}</strong> (${sanitizeAttachmentName(
+                d.digitalFileName,
+                d.name
+              )})</li>`
+          )
+          .join("")}
+      </ul>
+      <p style="margin:8px 0 0;font-size:12px;color:#4338ca;">
+        ${
+          pdfAttachments.length > 0
+            ? "Hemos adjuntado tu archivo PDF directamente en este correo. También puedes descargarlo en cualquier momento desde la sección \"Mis Compras\"."
+            : "Puedes descargar tu archivo PDF en cualquier momento desde la sección \"Mis Compras\" en la tienda."
+        }
+      </p>
+    </div>
+  `
       : "";
 
   const itemsHtml = buildItemsRows(input.items);
@@ -179,9 +265,14 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
       <p style="margin:0 0 16px;font-size:14px;color:#475569;">
         Hola ${input.customerName}, confirmamos que tu pago fue verificado correctamente. Aquí tienes el resumen de tu pedido:
       </p>
+      ${digitalBlockHtml}
       ${commonDetails}
       <p style="margin-top:24px;font-size:12px;color:#64748b;">
-        Te avisaremos por correo cada vez que haya una actualización en el envío de tu pedido.
+        ${
+          allDigital
+            ? `Gracias por tu compra en ${storeName}. Tus archivos digitales quedan disponibles de forma permanente en tu cuenta.`
+            : "Te avisaremos por correo cada vez que haya una actualización en el envío de tu pedido."
+        }
       </p>
     </div>
   `;
@@ -200,8 +291,12 @@ export async function sendOrderConfirmationEmails(input: SendOrderEmailsInput) {
     transporter.sendMail({
       from: `"${storeName}" <${fromEmail}>`,
       to: input.customerEmail,
-      subject: `Confirmación de compra #${shortId} - ${storeName}`,
+      subject:
+        digitalItems.length > 0
+          ? `Tu descarga PDF y confirmación #${shortId} - ${storeName}`
+          : `Confirmación de compra #${shortId} - ${storeName}`,
       html: customerHtml,
+      attachments: pdfAttachments,
     }),
     adminEmail
       ? transporter.sendMail({

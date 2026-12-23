@@ -22,6 +22,7 @@ import {
   Copy,
   CheckCircle2,
   Send,
+  FileText,
 } from "lucide-react";
 
 interface Product {
@@ -33,6 +34,9 @@ interface Product {
   stock: number;
   imageUrl: string | null;
   images: string[];
+  isDigital: boolean;
+  digitalFileUrl: string | null;
+  digitalFileName: string | null;
   active: boolean;
 }
 
@@ -57,7 +61,12 @@ interface AdminOrder {
   currency: string;
   createdAt: string;
   user: { name: string | null; email: string };
-  items: { id: string; quantity: number; unitPrice: number; product: { name: string } }[];
+  items: {
+    id: string;
+    quantity: number;
+    unitPrice: number;
+    product: { name: string; isDigital?: boolean };
+  }[];
   transactions: { provider: string; externalRef: string | null; status: string }[];
 }
 
@@ -94,11 +103,15 @@ export default function AdminDashboardPage() {
 
   // Estado de edición de producto
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [isDigital, setIsDigital] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
   const [stock, setStock] = useState("10");
   const [imageSlots, setImageSlots] = useState<ImageSlot[]>(EMPTY_SLOTS);
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [existingPdfUrl, setExistingPdfUrl] = useState<string | null>(null);
+  const [existingPdfName, setExistingPdfName] = useState<string | null>(null);
 
   // Gestión de envío (modal)
   const [managingOrder, setManagingOrder] = useState<AdminOrder | null>(null);
@@ -145,6 +158,7 @@ export default function AdminDashboardPage() {
 
   const resetForm = () => {
     setEditingId(null);
+    setIsDigital(false);
     setName("");
     setDescription("");
     setPrice("");
@@ -154,15 +168,22 @@ export default function AdminDashboardPage() {
       { file: null, preview: null, existingUrl: null },
       { file: null, preview: null, existingUrl: null },
     ]);
+    setPdfFile(null);
+    setExistingPdfUrl(null);
+    setExistingPdfName(null);
     setUploadStatus("");
   };
 
   const startEditing = (product: Product) => {
     setEditingId(product.id);
+    setIsDigital(Boolean(product.isDigital));
     setName(product.name);
     setDescription(product.description || "");
     setPrice(String(product.price));
     setStock(String(product.stock));
+    setPdfFile(null);
+    setExistingPdfUrl(product.digitalFileUrl || null);
+    setExistingPdfName(product.digitalFileName || null);
 
     const currentImages =
       product.images && product.images.length > 0
@@ -178,6 +199,30 @@ export default function AdminDashboardPage() {
         existingUrl: currentImages[idx] || null,
       }))
     );
+  };
+
+  const handlePdfFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const isPdfMime = file.type === "application/pdf";
+    const isPdfExt = file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdfMime && !isPdfExt) {
+      alert("Por favor selecciona un archivo PDF válido (.pdf).");
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      alert("El archivo PDF debe pesar menos de 20 MB para poder enviarse por correo.");
+      return;
+    }
+
+    setPdfFile(file);
+  };
+
+  const removePdfFile = () => {
+    setPdfFile(null);
+    setExistingPdfUrl(null);
+    setExistingPdfName(null);
   };
 
   const handleSlotFileChange = (index: number, e: React.ChangeEvent<HTMLInputElement>) => {
@@ -210,6 +255,11 @@ export default function AdminDashboardPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isDigital && !pdfFile && !existingPdfUrl) {
+      alert("Por favor sube el archivo PDF del producto digital.");
+      return;
+    }
+
     setSaving(true);
     setUploadStatus("");
 
@@ -219,7 +269,9 @@ export default function AdminDashboardPage() {
       for (let i = 0; i < imageSlots.length; i++) {
         const slot = imageSlots[i];
         if (slot.file) {
-          setUploadStatus(`Subiendo imagen ${i + 1}...`);
+          setUploadStatus(
+            isDigital && i === 0 ? "Subiendo portada..." : `Subiendo imagen ${i + 1}...`
+          );
           const cleanName = slot.file.name.replace(/[^a-zA-Z0-9.]/g, "_");
           const storageRef = ref(storage, `ecommerce-products/${Date.now()}-${i}-${cleanName}`);
           const snapshot = await uploadBytes(storageRef, slot.file);
@@ -230,34 +282,53 @@ export default function AdminDashboardPage() {
         }
       }
 
+      let finalPdfUrl: string | null = isDigital ? existingPdfUrl : null;
+      let finalPdfName: string | null = isDigital ? existingPdfName : null;
+
+      if (isDigital && pdfFile) {
+        setUploadStatus("Subiendo archivo PDF...");
+        const cleanPdfName = pdfFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+        const pdfStorageRef = ref(
+          storage,
+          `ecommerce-digital/${Date.now()}-${crypto.randomUUID()}-${cleanPdfName}`
+        );
+        const pdfSnapshot = await uploadBytes(pdfStorageRef, pdfFile, {
+          contentType: "application/pdf",
+        });
+        finalPdfUrl = await getDownloadURL(pdfSnapshot.ref);
+        finalPdfName = pdfFile.name;
+      }
+
       setUploadStatus(editingId ? "Actualizando producto..." : "Guardando producto...");
+
+      const payload = {
+        name,
+        description,
+        price: parseFloat(price),
+        stock: isDigital ? 999 : parseInt(stock, 10),
+        images: finalUrls,
+        isDigital,
+        digitalFileUrl: finalPdfUrl,
+        digitalFileName: finalPdfName,
+      };
 
       if (editingId) {
         const res = await fetch(`/api/admin/products/${editingId}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name,
-            description,
-            price: parseFloat(price),
-            stock: parseInt(stock, 10),
-            images: finalUrls,
-          }),
+          body: JSON.stringify(payload),
         });
 
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error al actualizar producto");
         setProducts((prev) => prev.map((p) => (p.id === data.id ? data : p)));
+        showToast("Producto actualizado correctamente.");
       } else {
         const res = await fetch("/api/admin/products", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            name,
-            description,
-            price: parseFloat(price),
-            stock: parseInt(stock, 10),
-            images: finalUrls,
+            ...payload,
             active: true,
           }),
         });
@@ -265,6 +336,11 @@ export default function AdminDashboardPage() {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error al guardar producto");
         setProducts((prev) => [data, ...prev]);
+        showToast(
+          isDigital
+            ? "Producto digital PDF publicado correctamente."
+            : "Producto publicado correctamente."
+        );
       }
 
       resetForm();
@@ -492,9 +568,47 @@ export default function AdminDashboardPage() {
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">
+                {/* Selector de tipo de producto */}
                 <div>
                   <label className="mb-1.5 block text-xs font-medium text-slate-700">
-                    Imágenes del Producto (hasta 3)
+                    Tipo de Producto
+                  </label>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsDigital(false)}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+                        !isDigital
+                          ? "bg-white text-slate-950 shadow-xs"
+                          : "text-slate-600 hover:text-slate-950"
+                      }`}
+                    >
+                      <Package className="h-3.5 w-3.5" />
+                      Físico
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDigital(true);
+                        setStock("999");
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+                        isDigital
+                          ? "bg-indigo-600 text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-950"
+                      }`}
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      Digital (PDF)
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                    {isDigital
+                      ? "Portada y vistas previas (hasta 3)"
+                      : "Imágenes del Producto (hasta 3)"}
                   </label>
                   <div className="grid grid-cols-3 gap-2">
                     {imageSlots.map((slot, index) => (
@@ -516,7 +630,7 @@ export default function AdminDashboardPage() {
                             </button>
                             {index === 0 && (
                               <span className="absolute bottom-1 left-1 rounded bg-slate-950/70 px-1.5 py-0.5 text-[9px] font-medium text-white">
-                                Principal
+                                {isDigital ? "Portada" : "Principal"}
                               </span>
                             )}
                           </div>
@@ -524,7 +638,11 @@ export default function AdminDashboardPage() {
                           <label className="flex h-24 cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-2 text-center text-slate-500 transition hover:border-indigo-300 hover:bg-indigo-50/40 hover:text-indigo-600">
                             <Upload className="mb-1 h-4 w-4" />
                             <span className="text-[10px] font-medium">
-                              {index === 0 ? "Foto 1 *" : `Foto ${index + 1}`}
+                              {index === 0
+                                ? isDigital
+                                  ? "Portada *"
+                                  : "Foto 1 *"
+                                : `Foto ${index + 1}`}
                             </span>
                             <input
                               type="file"
@@ -538,6 +656,49 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                 </div>
+
+                {/* Cargador de archivo PDF (solo si es digital) */}
+                {isDigital && (
+                  <div>
+                    <label className="mb-1.5 block text-xs font-medium text-slate-700">
+                      Archivo PDF descargable *
+                    </label>
+                    {pdfFile || existingPdfUrl ? (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-3 py-2.5 text-xs">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileText className="h-4 w-4 shrink-0 text-indigo-600" />
+                          <span className="truncate font-semibold text-indigo-950">
+                            {pdfFile ? pdfFile.name : existingPdfName || "Archivo PDF cargado"}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={removePdfFile}
+                          title="Quitar PDF"
+                          className="rounded-lg p-1 text-indigo-700 transition hover:bg-red-100 hover:text-red-600"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-indigo-200 bg-indigo-50/30 px-4 py-5 text-center text-indigo-700 transition hover:border-indigo-400 hover:bg-indigo-50/70">
+                        <FileText className="mb-1.5 h-6 w-6" />
+                        <span className="text-xs font-semibold">
+                          Haz clic para subir el archivo PDF
+                        </span>
+                        <span className="mt-0.5 text-[11px] text-slate-500">
+                          Formato .pdf · Máximo 20 MB
+                        </span>
+                        <input
+                          type="file"
+                          accept="application/pdf,.pdf"
+                          onChange={handlePdfFileChange}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-700">Nombre *</label>
@@ -580,15 +741,24 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-700">Stock *</label>
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      value={stock}
-                      onChange={(e) => setStock(e.target.value)}
-                      className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
-                    />
+                    <label className="mb-1 block text-xs font-medium text-slate-700">
+                      {isDigital ? "Disponibilidad" : "Stock *"}
+                    </label>
+                    {isDigital ? (
+                      <div className="flex h-[38px] items-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/50 px-3 text-xs font-semibold text-indigo-700">
+                        <FileText className="h-3.5 w-3.5" />
+                        Descarga ilimitada
+                      </div>
+                    ) : (
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        value={stock}
+                        onChange={(e) => setStock(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -657,9 +827,19 @@ export default function AdminDashboardPage() {
                                   </div>
                                 )}
                                 <div>
-                                  <p className="font-medium text-slate-950">{p.name}</p>
+                                  <div className="flex items-center gap-1.5">
+                                    <p className="font-medium text-slate-950">{p.name}</p>
+                                    {p.isDigital && (
+                                      <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                        <FileText className="h-2.5 w-2.5" />
+                                        PDF
+                                      </span>
+                                    )}
+                                  </div>
                                   <p className="text-xs text-slate-400">
-                                    {photoCount} {photoCount === 1 ? "foto" : "fotos"}
+                                    {p.isDigital
+                                      ? p.digitalFileName || "Archivo PDF"
+                                      : `${photoCount} ${photoCount === 1 ? "foto" : "fotos"}`}
                                   </p>
                                 </div>
                               </div>
@@ -667,7 +847,15 @@ export default function AdminDashboardPage() {
                             <td className="py-3 font-medium text-slate-900">
                               ${p.price.toFixed(2)}
                             </td>
-                            <td className="py-3 text-slate-700">{p.stock} uds.</td>
+                            <td className="py-3 text-slate-700">
+                              {p.isDigital ? (
+                                <span className="text-xs font-semibold text-indigo-600">
+                                  Digital
+                                </span>
+                              ) : (
+                                `${p.stock} uds.`
+                              )}
+                            </td>
                             <td className="py-3">
                               <span
                                 className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -840,6 +1028,11 @@ export default function AdminDashboardPage() {
                                     {order.shipping.city}, {order.shipping.state}
                                   </p>
                                 </div>
+                              ) : order.items.every((i) => i.product.isDigital) ? (
+                                <span className="inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
+                                  <FileText className="h-3 w-3" />
+                                  Entrega Digital (PDF)
+                                </span>
                               ) : (
                                 <span className="text-xs text-slate-400">Sin dirección</span>
                               )}

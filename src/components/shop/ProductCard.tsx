@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { formatUsd, formatVes } from "@/lib/format";
-import { Plus, Check, ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
+import { Plus, Check, ChevronLeft, ChevronRight, ImageOff, FileText } from "lucide-react";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { flyToCart } from "@/lib/flyToCart";
+import { useExchangeRate } from "@/lib/useExchangeRate";
 
 interface ProductProps {
   product: {
@@ -16,6 +17,7 @@ interface ProductProps {
     stock: number;
     imageUrl: string | null;
     images?: string[];
+    isDigital?: boolean;
   };
 }
 
@@ -23,16 +25,7 @@ export function ProductCard({ product }: ProductProps) {
   const addItem = useCartStore((state) => state.addItem);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [added, setAdded] = useState(false);
-  const [exchangeRate, setExchangeRate] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetch("/api/exchange-rate")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data?.rate) setExchangeRate(data.rate);
-      })
-      .catch(() => {});
-  }, []);
+  const exchangeRate = useExchangeRate();
 
   const gallery =
     product.images && product.images.length > 0
@@ -64,6 +57,7 @@ export function ProductCard({ product }: ProductProps) {
       name: product.name,
       price: product.price,
       imageUrl: gallery[0] || product.imageUrl,
+      isDigital: Boolean(product.isDigital),
     });
 
     // 3. Feedback visual en el botón
@@ -75,8 +69,13 @@ export function ProductCard({ product }: ProductProps) {
     <div className="product-card-hover flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <div>
         <div className="group relative mb-4 flex h-56 items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50 to-slate-100/70 p-3 text-slate-400">
-          {/* Etiqueta de stock */}
-          {product.stock <= 0 ? (
+          {/* Etiqueta de tipo digital o stock */}
+          {product.isDigital ? (
+            <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 backdrop-blur-sm">
+              <FileText className="h-3 w-3" />
+              PDF Digital
+            </span>
+          ) : product.stock <= 0 ? (
             <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">
               Agotado
             </span>
@@ -162,7 +161,7 @@ export function ProductCard({ product }: ProductProps) {
 
         <button
           type="button"
-          disabled={product.stock <= 0}
+          disabled={!product.isDigital && product.stock <= 0}
           onClick={handleAdd}
           className={`flex items-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 ${
             added
@@ -170,7 +169,7 @@ export function ProductCard({ product }: ProductProps) {
               : "bg-slate-950 hover:bg-indigo-600 hover:shadow-indigo-600/20"
           }`}
         >
-          {product.stock <= 0 ? (
+          {!product.isDigital && product.stock <= 0 ? (
             "Agotado"
           ) : added ? (
             <>

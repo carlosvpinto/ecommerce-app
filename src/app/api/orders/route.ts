@@ -24,6 +24,9 @@ export async function GET() {
                 name: true,
                 imageUrl: true,
                 slug: true,
+                isDigital: true,
+                digitalFileUrl: true,
+                digitalFileName: true,
               },
             },
           },
@@ -60,10 +63,16 @@ export async function GET() {
       createdAt: order.createdAt.toISOString(),
       items: order.items.map((item) => ({
         id: item.id,
+        productId: item.product.id,
         quantity: item.quantity,
         unitPrice: Number(item.unitPrice),
         productName: item.product.name,
         productImage: item.product.imageUrl,
+        isDigital: Boolean(item.product.isDigital),
+        hasDigitalFile: Boolean(
+          item.product.isDigital && item.product.digitalFileUrl
+        ),
+        digitalFileName: item.product.digitalFileName || null,
       })),
       transaction: order.transactions[0] || null,
     }));

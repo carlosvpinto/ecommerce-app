@@ -17,7 +17,7 @@ export async function createStripeCheckout(
   userId: string,
   items: { productId: string; quantity: number }[],
   baseUrl: string,
-  shipping: CheckoutShippingInput
+  shipping?: CheckoutShippingInput
 ) {
   const productIds = items.map((i) => i.productId);
   const dbProducts = await db.product.findMany({
@@ -28,10 +28,15 @@ export async function createStripeCheckout(
     throw new Error("Uno o más productos no están disponibles");
   }
 
+  const allDigital = dbProducts.every((p) => p.isDigital);
+  if (!allDigital && !shipping) {
+    throw new Error("Por favor completa los datos obligatorios de tu dirección de envío.");
+  }
+
   let totalAmount = 0;
   const orderItemsData = items.map((item) => {
     const product = dbProducts.find((p) => p.id === item.productId)!;
-    if (product.stock < item.quantity) {
+    if (!product.isDigital && product.stock < item.quantity) {
       throw new Error(`Stock insuficiente para ${product.name}`);
     }
     const unitPrice = Number(product.price);
@@ -48,31 +53,34 @@ export async function createStripeCheckout(
 
   const idempotencyKey = crypto.randomUUID();
 
-  // Guardar dirección en el perfil del usuario para futuras compras y en la orden
-  const [, order] = await db.$transaction([
-    db.user.update({
-      where: { id: userId },
-      data: {
-        shippingName: shipping.name,
-        shippingPhone: shipping.phone,
-        shippingState: shipping.state,
-        shippingCity: shipping.city,
-        shippingAddress: shipping.address,
-        shippingNotes: shipping.notes || null,
-      },
-    }),
-    db.order.create({
+  // Guardar dirección (si aplica) y crear la orden
+  const order = await db.$transaction(async (tx) => {
+    if (shipping) {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          shippingName: shipping.name,
+          shippingPhone: shipping.phone,
+          shippingState: shipping.state,
+          shippingCity: shipping.city,
+          shippingAddress: shipping.address,
+          shippingNotes: shipping.notes || null,
+        },
+      });
+    }
+
+    return tx.order.create({
       data: {
         userId,
         totalAmount,
         currency: "USD",
-        shippingStatus: "PENDING",
-        shippingName: shipping.name,
-        shippingPhone: shipping.phone,
-        shippingState: shipping.state,
-        shippingCity: shipping.city,
-        shippingAddress: shipping.address,
-        shippingNotes: shipping.notes || null,
+        shippingStatus: allDigital ? "DELIVERED" : "PENDING",
+        shippingName: shipping?.name ?? null,
+        shippingPhone: shipping?.phone ?? null,
+        shippingState: shipping?.state ?? null,
+        shippingCity: shipping?.city ?? null,
+        shippingAddress: shipping?.address ?? null,
+        shippingNotes: shipping?.notes || null,
         items: {
           create: orderItemsData.map(({ productId, quantity, unitPrice }) => ({
             productId,
@@ -91,8 +99,8 @@ export async function createStripeCheckout(
         },
       },
       include: { transactions: true },
-    }),
-  ]);
+    });
+  });
 
   const session = await stripe.checkout.sessions.create(
     {
@@ -177,10 +185,12 @@ export async function fulfillStripeCheckoutSession(
     }
 
     for (const item of order.items) {
-      await tx.product.update({
-        where: { id: item.productId },
-        data: { stock: { decrement: item.quantity } },
-      });
+      if (!item.product?.isDigital) {
+        await tx.product.update({
+          where: { id: item.productId },
+          data: { stock: { decrement: item.quantity } },
+        });
+      }
     }
 
     return order;
@@ -210,15 +220,20 @@ export async function fulfillStripeCheckoutSession(
           name: item.product?.name || "Producto",
           quantity: item.quantity,
           unitPrice: Number(item.unitPrice),
+          isDigital: Boolean(item.product?.isDigital),
+          digitalFileUrl: item.product?.digitalFileUrl || null,
+          digitalFileName: item.product?.digitalFileName || null,
         })),
-        shipping: {
-          name: paidOrder.shippingName,
-          phone: paidOrder.shippingPhone,
-          state: paidOrder.shippingState,
-          city: paidOrder.shippingCity,
-          address: paidOrder.shippingAddress,
-          notes: paidOrder.shippingNotes,
-        },
+        shipping: paidOrder.shippingAddress
+          ? {
+              name: paidOrder.shippingName,
+              phone: paidOrder.shippingPhone,
+              state: paidOrder.shippingState,
+              city: paidOrder.shippingCity,
+              address: paidOrder.shippingAddress,
+              notes: paidOrder.shippingNotes,
+            }
+          : undefined,
       });
     } catch (emailErr) {
       console.error("Error enviando emails de Stripe:", emailErr);

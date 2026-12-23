@@ -10,6 +10,9 @@ const updateSchema = z.object({
   stock: z.coerce.number().int().min(0).optional(),
   imageUrl: z.string().url().optional().or(z.literal("")),
   images: z.array(z.string().url()).max(3).optional(),
+  isDigital: z.boolean().optional(),
+  digitalFileUrl: z.string().url().nullable().optional().or(z.literal("")),
+  digitalFileName: z.string().max(255).nullable().optional().or(z.literal("")),
   active: z.boolean().optional(),
 });
 
@@ -37,6 +40,30 @@ export async function PATCH(
       const cleanImages = parsed.data.images.filter(Boolean).slice(0, 3);
       updateData.images = cleanImages;
       updateData.imageUrl = cleanImages[0] || null;
+    }
+
+    if (parsed.data.isDigital === false) {
+      updateData.digitalFileUrl = null;
+      updateData.digitalFileName = null;
+    } else if (parsed.data.isDigital === true) {
+      const existing = await db.product.findUnique({
+        where: { id },
+        select: { digitalFileUrl: true },
+      });
+      const nextFileUrl =
+        parsed.data.digitalFileUrl !== undefined
+          ? parsed.data.digitalFileUrl || null
+          : existing?.digitalFileUrl || null;
+      if (!nextFileUrl) {
+        return NextResponse.json(
+          { error: "Debes subir un archivo PDF para un producto digital." },
+          { status: 400 }
+        );
+      }
+      updateData.digitalFileUrl = nextFileUrl;
+      if (parsed.data.digitalFileName !== undefined) {
+        updateData.digitalFileName = parsed.data.digitalFileName || null;
+      }
     }
 
     const updated = await db.product.update({
