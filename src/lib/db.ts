@@ -7,10 +7,17 @@ const globalForPrisma = globalThis as unknown as {
   pgPool: Pool | undefined;
 };
 
+const connectionString = process.env.DATABASE_URL || "";
+const requiresSsl =
+  process.env.DATABASE_SSL === "true" ||
+  connectionString.includes("sslmode=require") ||
+  connectionString.includes(".render.com");
+
 const pool =
   globalForPrisma.pgPool ??
   new Pool({
-    connectionString: process.env.DATABASE_URL,
+    connectionString,
+    ...(requiresSsl ? { ssl: { rejectUnauthorized: false } } : {}),
   });
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.pgPool = pool;

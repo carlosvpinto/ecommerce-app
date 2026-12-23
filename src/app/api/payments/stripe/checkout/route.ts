@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { getAuthenticatedUser } from "@/modules/auth/server-session";
 import { createStripeCheckout } from "@/modules/payments/stripe.service";
+import { getAppOrigin } from "@/lib/url";
 
 const checkoutSchema = z.object({
   items: z
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     const result = await createStripeCheckout(
       user.id,
       parsed.data.items,
-      req.nextUrl.origin,
+      getAppOrigin(req),
       parsed.data.shipping
     );
     return NextResponse.json(result, { status: 200 });

@@ -389,3 +389,90 @@ export async function sendOrderActivityEmail(
 
   return true;
 }
+
+export interface SendPromotionalEmailInput {
+  toEmail: string;
+  customerName: string;
+  subject: string;
+  headline?: string | null;
+  message: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+export async function sendPromotionalEmail(
+  input: SendPromotionalEmailInput
+): Promise<boolean> {
+  const fromEmail = process.env.EMAIL_USER;
+  const storeName = process.env.STORE_NAME || "MiTienda";
+
+  if (!fromEmail || !process.env.EMAIL_PASS || !input.toEmail) {
+    throw new Error("Configuración SMTP incompleta (EMAIL_USER / EMAIL_PASS).");
+  }
+
+  const safeName = escapeHtml(input.customerName || "Cliente");
+  const safeHeadline = escapeHtml(input.headline?.trim() || input.subject);
+  const safeParagraphs = input.message
+    .trim()
+    .split(/\n{2,}/)
+    .map(
+      (p) =>
+        `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">${escapeHtml(
+          p
+        ).replace(/\n/g, "<br/>")}</p>`
+    )
+    .join("");
+
+  const ctaBlock =
+    input.ctaUrl && input.ctaLabel
+      ? `
+      <div style="margin:24px 0 8px;text-align:center;">
+        <a href="${escapeHtml(input.ctaUrl)}" style="display:inline-block;padding:12px 26px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:10px;font-size:14px;font-weight:700;">
+          ${escapeHtml(input.ctaLabel)}
+        </a>
+      </div>`
+      : "";
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f8fafc;">
+      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#0f172a,#312e81);padding:24px;color:#ffffff;">
+          <span style="display:inline-block;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,0.14);font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;">
+            Promoción · ${escapeHtml(storeName)}
+          </span>
+          <h2 style="margin:12px 0 0;font-size:22px;line-height:1.3;color:#ffffff;">
+            ${safeHeadline}
+          </h2>
+        </div>
+        <div style="padding:24px;">
+          <p style="margin:0 0 14px;font-size:15px;color:#0f172a;">
+            Hola <strong>${safeName}</strong>,
+          </p>
+          ${safeParagraphs}
+          ${ctaBlock}
+        </div>
+      </div>
+      <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#64748b;">
+        Recibes este correo porque estás registrado en ${escapeHtml(storeName)}. Si no deseas recibir más promociones, responde a este correo solicitando la baja.
+      </p>
+    </div>
+  `;
+
+  await transporter.sendMail({
+    from: `"${storeName}" <${fromEmail}>`,
+    to: input.toEmail,
+    subject: input.subject,
+    html,
+  });
+
+  return true;
+}

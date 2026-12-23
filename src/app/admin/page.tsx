@@ -5,6 +5,12 @@ import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { storage } from "@/lib/firebase/client";
 import { Navbar } from "@/components/layout/Navbar";
 import {
+  UsersPromotionsTab,
+  type AdminUserItem,
+  type AdminUsersStats,
+  type PromotionCampaignItem,
+} from "@/components/admin/UsersPromotionsTab";
+import {
   Plus,
   Save,
   X,
@@ -23,6 +29,7 @@ import {
   CheckCircle2,
   Send,
   FileText,
+  Users,
 } from "lucide-react";
 
 interface Product {
@@ -93,9 +100,18 @@ const SHIPPING_STATUS_LABELS: Record<string, { label: string; badge: string }> =
 const COURIER_PRESETS = ["MRW", "Zoom", "Tealca", "Delivery"];
 
 export default function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<"PRODUCTS" | "ORDERS">("PRODUCTS");
+  const [activeTab, setActiveTab] = useState<"PRODUCTS" | "ORDERS" | "USERS">("PRODUCTS");
   const [products, setProducts] = useState<Product[]>([]);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [userStats, setUserStats] = useState<AdminUsersStats>({
+    totalUsers: 0,
+    newLast7Days: 0,
+    activeLast30Days: 0,
+    buyersCount: 0,
+    optInCount: 0,
+  });
+  const [campaigns, setCampaigns] = useState<PromotionCampaignItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [unauthorized, setUnauthorized] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -127,12 +143,13 @@ export default function AdminDashboardPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [prodRes, ordRes] = await Promise.all([
+    const [prodRes, ordRes, usersRes] = await Promise.all([
       fetch("/api/admin/products"),
       fetch("/api/admin/orders"),
+      fetch("/api/admin/users"),
     ]);
 
-    if (prodRes.status === 403 || ordRes.status === 403) {
+    if (prodRes.status === 403 || ordRes.status === 403 || usersRes.status === 403) {
       setUnauthorized(true);
       setLoading(false);
       return;
@@ -144,7 +161,37 @@ export default function AdminDashboardPage() {
     if (ordRes.ok) {
       setOrders(await ordRes.json());
     }
+    if (usersRes.ok) {
+      const usersData = await usersRes.json();
+      setUsers(usersData.users || []);
+      if (usersData.stats) setUserStats(usersData.stats);
+      setCampaigns(usersData.campaigns || []);
+    }
     setLoading(false);
+  };
+
+  const handleToggleUserOptIn = async (userId: string, nextValue: boolean) => {
+    const res = await fetch("/api/admin/users", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ userId, marketingOptIn: nextValue }),
+    });
+    if (!res.ok) {
+      alert("No se pudo actualizar la suscripción del usuario.");
+      return;
+    }
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, marketingOptIn: nextValue } : u))
+    );
+    setUserStats((prev) => ({
+      ...prev,
+      optInCount: prev.optInCount + (nextValue ? 1 : -1),
+    }));
+    showToast(
+      nextValue
+        ? "Usuario suscrito a promociones."
+        : "Promociones pausadas para este usuario."
+    );
   };
 
   useEffect(() => {
@@ -514,7 +561,7 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          <div className="flex rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm">
+          <div className="flex flex-wrap rounded-xl border border-slate-200/80 bg-white p-1 shadow-sm">
             <button
               onClick={() => setActiveTab("PRODUCTS")}
               className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
@@ -536,6 +583,17 @@ export default function AdminDashboardPage() {
             >
               <ShoppingBag className="h-4 w-4" />
               Ventas y Envíos ({orders.length})
+            </button>
+            <button
+              onClick={() => setActiveTab("USERS")}
+              className={`flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${
+                activeTab === "USERS"
+                  ? "bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100"
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              Usuarios y Promos ({userStats.totalUsers})
             </button>
           </div>
         </div>
@@ -905,7 +963,7 @@ export default function AdminDashboardPage() {
               )}
             </div>
           </div>
-        ) : (
+        ) : activeTab === "ORDERS" ? (
           /* Pestaña de Ventas / Órdenes y Envíos */
           <div className="space-y-6">
             {/* Tarjetas de Resumen */}
@@ -1105,7 +1163,18 @@ export default function AdminDashboardPage() {
               )}
             </div>
           </div>
-        )}
+        ) : activeTab === "USERS" ? (
+          <UsersPromotionsTab
+            users={users}
+            stats={userStats}
+            campaigns={campaigns}
+            onToggleOptIn={handleToggleUserOptIn}
+            onCampaignSent={(campaign) =>
+              setCampaigns((prev) => [campaign, ...prev])
+            }
+            onShowToast={showToast}
+          />
+        ) : null}
       </main>
 
       {/* Modal de Gestión de Envío y Notificación */}

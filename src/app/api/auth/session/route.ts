@@ -6,8 +6,28 @@ import { getAuthenticatedUser } from "@/modules/auth/server-session";
 const SESSION_COOKIE_NAME = "__session";
 const EXPIRES_IN_MS = 60 * 60 * 24 * 5 * 1000; // 5 días
 
+const ACCESS_TOUCH_INTERVAL_MS = 30 * 60 * 1000; // 30 minutos
+
 export async function GET() {
   const user = await getAuthenticatedUser();
+  if (user) {
+    const now = new Date();
+    const shouldTouch =
+      !user.lastLoginAt ||
+      now.getTime() - user.lastLoginAt.getTime() > ACCESS_TOUCH_INTERVAL_MS;
+
+    if (shouldTouch) {
+      await db.user
+        .update({
+          where: { id: user.id },
+          data: {
+            lastLoginAt: now,
+            loginCount: { increment: 1 },
+          },
+        })
+        .catch(() => {});
+    }
+  }
   return NextResponse.json({ authenticated: Boolean(user) }, { status: 200 });
 }
 
@@ -26,11 +46,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "El usuario no tiene email" }, { status: 400 });
     }
 
-    // 2. Crear o actualizar usuario en PostgreSQL
+    // 2. Crear o actualizar usuario en PostgreSQL y registrar acceso
+    const now = new Date();
     const user = await db.user.upsert({
       where: { firebaseUid: uid },
-      update: { email, name: name ?? null, photoUrl: picture ?? null },
-      create: { firebaseUid: uid, email, name: name ?? null, photoUrl: picture ?? null },
+      update: {
+        email,
+        name: name ?? null,
+        photoUrl: picture ?? null,
+        lastLoginAt: now,
+        loginCount: { increment: 1 },
+      },
+      create: {
+        firebaseUid: uid,
+        email,
+        name: name ?? null,
+        photoUrl: picture ?? null,
+        lastLoginAt: now,
+        loginCount: 1,
+        marketingOptIn: true,
+      },
     });
 
     // 3. Crear cookie de sesión segura
