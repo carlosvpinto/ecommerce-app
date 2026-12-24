@@ -7,7 +7,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { formatUsd, formatVes } from "@/lib/format";
 import { useExchangeRate } from "@/lib/useExchangeRate";
 import { auth } from "@/lib/firebase/client";
-import { ensureServerSession } from "@/modules/auth/auth.service";
+import { ensureServerSession, loginWithGoogle } from "@/modules/auth/auth.service";
 import { useCartStore } from "@/modules/cart/cart.store";
 import {
   Package,
@@ -24,6 +24,8 @@ import {
   X,
   FileText,
   Download,
+  LogIn,
+  ShieldCheck,
 } from "lucide-react";
 
 interface OrderItemDTO {
@@ -116,6 +118,8 @@ function OrdersContent() {
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const exchangeRate = useExchangeRate();
   const [bannerState, setBannerState] = useState<"none" | "success" | "pending">("none");
   const [bannerOrderId, setBannerOrderId] = useState<string | null>(null);
@@ -163,6 +167,10 @@ function OrdersContent() {
           if (synced) {
             res = await fetch("/api/orders");
           }
+        }
+        if (res.status === 401) {
+          setNeedsLogin(true);
+          return;
         }
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Error cargando órdenes");
@@ -213,6 +221,28 @@ function OrdersContent() {
     }, 8000);
     return () => clearTimeout(timer);
   }, [bannerState, bannerDigitalItems.length]);
+
+  const handleGoogleSignIn = async () => {
+    setSigningIn(true);
+    setError(null);
+    try {
+      const user = await loginWithGoogle();
+      if (user) {
+        await ensureServerSession(user, true);
+        setNeedsLogin(false);
+        setLoading(true);
+        const res = await fetch("/api/orders");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Error cargando órdenes");
+        setOrders(data.orders || []);
+      }
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "No se pudo iniciar sesión con Google.");
+    } finally {
+      setSigningIn(false);
+      setLoading(false);
+    }
+  };
 
   return (
     <main className="mx-auto max-w-4xl px-3 py-6 sm:px-4 sm:py-10">
@@ -298,6 +328,27 @@ function OrdersContent() {
       {loading ? (
         <div className="rounded-2xl border border-slate-200/80 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
           Cargando tus compras...
+        </div>
+      ) : needsLogin ? (
+        <div className="mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-8">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+            <ShieldCheck className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-bold tracking-tight text-slate-950">
+            Inicia sesión para ver tus compras
+          </h2>
+          <p className="mt-2 text-sm text-slate-500">
+            Autentícate con Google para consultar tus pedidos, seguimiento de envío y descargas PDF.
+          </p>
+          <button
+            type="button"
+            disabled={signingIn}
+            onClick={handleGoogleSignIn}
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-600 disabled:opacity-60"
+          >
+            <LogIn className="h-4 w-4" />
+            {signingIn ? "Conectando con Google..." : "Continuar con Google"}
+          </button>
         </div>
       ) : error ? (
         <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-center">

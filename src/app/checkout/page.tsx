@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { onAuthStateChanged } from "firebase/auth";
+import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
-import { ensureServerSession } from "@/modules/auth/auth.service";
+import { ensureServerSession, loginWithGoogle } from "@/modules/auth/auth.service";
 import { Navbar } from "@/components/layout/Navbar";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { formatUsd, formatVes } from "@/lib/format";
@@ -27,6 +27,8 @@ import {
   Save,
   FileText,
   Download,
+  ShieldCheck,
+  LogIn,
 } from "lucide-react";
 
 const PM_BANK = process.env.NEXT_PUBLIC_PM_BANK || "Banco Mercantil (0105)";
@@ -65,6 +67,10 @@ export default function CheckoutPage() {
   const [method, setMethod] = useState<"STRIPE" | "BANK">("BANK");
   const [loading, setLoading] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
 
   // Dirección de envío (se carga guardada del usuario)
   const [shippingName, setShippingName] = useState("");
@@ -121,7 +127,10 @@ export default function CheckoutPage() {
     setTrxDate(new Date().toISOString().split("T")[0]);
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      setCurrentUser(firebaseUser);
+      setAuthChecking(false);
       if (firebaseUser) {
+        setAuthError(null);
         setPayerName((prev) => prev || firebaseUser.displayName || "");
         setPayerEmail((prev) => prev || firebaseUser.email || "");
         setShippingName((prev) => prev || firebaseUser.displayName || "");
@@ -134,6 +143,27 @@ export default function CheckoutPage() {
 
     return () => unsubscribe();
   }, []);
+
+  const handleGoogleSignIn = async () => {
+    setSigningIn(true);
+    setAuthError(null);
+    try {
+      const user = await loginWithGoogle();
+      if (user) {
+        setCurrentUser(user);
+        await ensureServerSession(user, true);
+        await loadSavedShipping();
+      }
+    } catch (err: unknown) {
+      setAuthError(
+        err instanceof Error
+          ? err.message
+          : "No se pudo iniciar sesión con Google. Intenta nuevamente."
+      );
+    } finally {
+      setSigningIn(false);
+    }
+  };
 
   const isAllDigital = items.length > 0 && items.every((i) => Boolean(i.isDigital));
 
@@ -374,6 +404,63 @@ export default function CheckoutPage() {
             >
               Ver catálogo
             </Link>
+          </div>
+        ) : authChecking && !successModal?.open ? (
+          <div className="rounded-2xl border border-slate-200/80 bg-white p-10 text-center text-sm text-slate-500 shadow-sm">
+            Verificando tu sesión...
+          </div>
+        ) : !currentUser && !successModal?.open ? (
+          <div className="mx-auto max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 text-center shadow-sm sm:p-8">
+            <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <ShieldCheck className="h-7 w-7" />
+            </div>
+            <h2 className="text-xl font-bold tracking-tight text-slate-950">
+              Inicia sesión para continuar
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              Para proteger tu compra, guardar tus datos de envío y enviarte tu comprobante o
+              descarga PDF al correo, necesitas autenticarte con tu cuenta de Google.
+            </p>
+
+            <div className="my-5 rounded-xl border border-slate-200/80 bg-slate-50 p-3.5 text-left text-xs text-slate-600">
+              <div className="flex items-center justify-between">
+                <span>Artículos en tu carrito:</span>
+                <strong className="text-slate-950">
+                  {items.reduce((acc, i) => acc + i.quantity, 0)}
+                </strong>
+              </div>
+              <div className="mt-1.5 flex items-center justify-between">
+                <span>Total estimado:</span>
+                <strong className="text-sm text-slate-950">
+                  {formatUsd(totalAmount())}
+                  {totalVes !== null && (
+                    <span className="ml-1.5 font-semibold text-emerald-700">
+                      ({formatVes(totalVes)})
+                    </span>
+                  )}
+                </strong>
+              </div>
+            </div>
+
+            {authError && (
+              <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+                {authError}
+              </div>
+            )}
+
+            <button
+              type="button"
+              disabled={signingIn}
+              onClick={handleGoogleSignIn}
+              className="flex w-full items-center justify-center gap-2.5 rounded-xl bg-slate-950 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-indigo-600 active:scale-[0.99] disabled:opacity-60"
+            >
+              <LogIn className="h-4 w-4" />
+              {signingIn ? "Conectando con Google..." : "Continuar con Google"}
+            </button>
+
+            <p className="mt-3 text-[11px] text-slate-400">
+              Tu carrito permanecerá guardado automáticamente al iniciar sesión.
+            </p>
           </div>
         ) : (
           <div className="grid gap-5 sm:gap-8 lg:grid-cols-2">
