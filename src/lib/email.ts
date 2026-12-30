@@ -65,6 +65,7 @@ interface MailAttachment {
 }
 
 function isEmailConfigured(): boolean {
+  if (process.env.BREVO_API_KEY) return true;
   if (process.env.RESEND_API_KEY) return true;
   return Boolean(process.env.EMAIL_USER && process.env.EMAIL_PASS);
 }
@@ -76,6 +77,51 @@ async function deliverEmail(params: {
   attachments?: MailAttachment[];
 }): Promise<void> {
   const storeName = process.env.STORE_NAME || "MiTienda";
+  const brevoApiKey = process.env.BREVO_API_KEY?.trim();
+
+  // 1. Brevo HTTP API (puerto 443 - funciona en Render Free sin necesitar dominio propio)
+  if (brevoApiKey) {
+    const senderEmail =
+      process.env.BREVO_SENDER_EMAIL?.trim() ||
+      process.env.EMAIL_USER?.trim() ||
+      "";
+    if (!senderEmail) {
+      throw new Error(
+        "Falta BREVO_SENDER_EMAIL o EMAIL_USER para enviar con Brevo."
+      );
+    }
+
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoApiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: storeName, email: senderEmail },
+        to: [{ email: params.to }],
+        subject: params.subject,
+        htmlContent: params.html,
+        ...(params.attachments && params.attachments.length > 0
+          ? {
+              attachment: params.attachments.map((att) => ({
+                name: att.filename,
+                content: att.content.toString("base64"),
+              })),
+            }
+          : {}),
+      }),
+    });
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      throw new Error(`Brevo HTTP ${res.status}: ${errBody}`);
+    }
+    return;
+  }
+
+  // 2. Resend HTTP API (puerto 443 - funciona en Render Free)
   const resendApiKey = process.env.RESEND_API_KEY?.trim();
 
   if (resendApiKey) {
