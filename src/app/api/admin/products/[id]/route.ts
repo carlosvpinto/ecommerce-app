@@ -11,6 +11,7 @@ const updateSchema = z.object({
   imageUrl: z.string().url().optional().or(z.literal("")),
   images: z.array(z.string().url()).max(3).optional(),
   isDigital: z.boolean().optional(),
+  digitalType: z.enum(["STATIC_PDF", "ZODIAC_PDF"]).optional(),
   digitalFileUrl: z.string().url().nullable().optional().or(z.literal("")),
   digitalFileName: z.string().max(255).nullable().optional().or(z.literal("")),
   active: z.boolean().optional(),
@@ -43,26 +44,36 @@ export async function PATCH(
     }
 
     if (parsed.data.isDigital === false) {
+      updateData.digitalType = "STATIC_PDF";
       updateData.digitalFileUrl = null;
       updateData.digitalFileName = null;
     } else if (parsed.data.isDigital === true) {
       const existing = await db.product.findUnique({
         where: { id },
-        select: { digitalFileUrl: true },
+        select: { digitalFileUrl: true, digitalType: true },
       });
-      const nextFileUrl =
-        parsed.data.digitalFileUrl !== undefined
-          ? parsed.data.digitalFileUrl || null
-          : existing?.digitalFileUrl || null;
-      if (!nextFileUrl) {
-        return NextResponse.json(
-          { error: "Debes subir un archivo PDF para un producto digital." },
-          { status: 400 }
-        );
-      }
-      updateData.digitalFileUrl = nextFileUrl;
-      if (parsed.data.digitalFileName !== undefined) {
-        updateData.digitalFileName = parsed.data.digitalFileName || null;
+      const nextDigitalType =
+        parsed.data.digitalType ?? existing?.digitalType ?? "STATIC_PDF";
+      updateData.digitalType = nextDigitalType;
+
+      if (nextDigitalType === "ZODIAC_PDF") {
+        updateData.digitalFileUrl = null;
+        updateData.digitalFileName = "Pronostico_Zodiacal_Personalizado.pdf";
+      } else {
+        const nextFileUrl =
+          parsed.data.digitalFileUrl !== undefined
+            ? parsed.data.digitalFileUrl || null
+            : existing?.digitalFileUrl || null;
+        if (!nextFileUrl) {
+          return NextResponse.json(
+            { error: "Debes subir un archivo PDF para un producto digital." },
+            { status: 400 }
+          );
+        }
+        updateData.digitalFileUrl = nextFileUrl;
+        if (parsed.data.digitalFileName !== undefined) {
+          updateData.digitalFileName = parsed.data.digitalFileName || null;
+        }
       }
     }
 

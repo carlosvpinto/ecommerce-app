@@ -12,12 +12,16 @@ const productSchema = z
     imageUrl: z.string().url().optional().or(z.literal("")),
     images: z.array(z.string().url()).max(3, "Máximo 3 imágenes").optional().default([]),
     isDigital: z.boolean().optional().default(false),
+    digitalType: z.enum(["STATIC_PDF", "ZODIAC_PDF"]).optional().default("STATIC_PDF"),
     digitalFileUrl: z.string().url().nullable().optional().or(z.literal("")),
     digitalFileName: z.string().max(255).nullable().optional().or(z.literal("")),
     active: z.boolean().default(true),
   })
   .refine(
-    (data) => !data.isDigital || Boolean(data.digitalFileUrl),
+    (data) =>
+      !data.isDigital ||
+      data.digitalType === "ZODIAC_PDF" ||
+      Boolean(data.digitalFileUrl),
     {
       message: "Debes subir un archivo PDF para publicar un producto digital.",
       path: ["digitalFileUrl"],
@@ -77,12 +81,14 @@ export async function POST(req: NextRequest) {
       images,
       imageUrl,
       isDigital,
+      digitalType,
       digitalFileUrl,
       digitalFileName,
       active,
     } = parsed.data;
     const cleanImages = images.filter(Boolean).slice(0, 3);
     const coverImage = cleanImages[0] || imageUrl || null;
+    const isZodiac = isDigital && digitalType === "ZODIAC_PDF";
 
     const product = await db.product.create({
       data: {
@@ -94,8 +100,13 @@ export async function POST(req: NextRequest) {
         imageUrl: coverImage,
         images: cleanImages.length > 0 ? cleanImages : coverImage ? [coverImage] : [],
         isDigital,
-        digitalFileUrl: isDigital ? digitalFileUrl || null : null,
-        digitalFileName: isDigital ? digitalFileName || null : null,
+        digitalType: isDigital ? digitalType : "STATIC_PDF",
+        digitalFileUrl: isDigital && !isZodiac ? digitalFileUrl || null : null,
+        digitalFileName: isZodiac
+          ? "Pronostico_Zodiacal_Personalizado.pdf"
+          : isDigital
+          ? digitalFileName || null
+          : null,
         active,
       },
     });

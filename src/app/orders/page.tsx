@@ -4,6 +4,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Navbar } from "@/components/layout/Navbar";
+import { ZodiacPersonalizationCard } from "@/components/shop/ZodiacPersonalizationCard";
 import { formatUsd, formatVes } from "@/lib/format";
 import { useExchangeRate } from "@/lib/useExchangeRate";
 import { auth } from "@/lib/firebase/client";
@@ -26,6 +27,7 @@ import {
   Download,
   LogIn,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 
 interface OrderItemDTO {
@@ -36,8 +38,18 @@ interface OrderItemDTO {
   productName: string;
   productImage: string | null;
   isDigital: boolean;
+  digitalType?: string;
   hasDigitalFile: boolean;
+  needsPersonalization?: boolean;
   digitalFileName: string | null;
+  customData?: {
+    recipientName?: string;
+    birthDate?: string;
+    zodiacName?: string;
+    zodiacSymbol?: string;
+    forecastYear?: number;
+    fileName?: string;
+  } | null;
 }
 
 interface OrderDTO {
@@ -212,15 +224,24 @@ function OrdersContent() {
   const bannerDigitalItems = bannerOrder
     ? bannerOrder.items.filter((i) => i.isDigital && i.hasDigitalFile)
     : [];
+  const bannerPendingZodiacItems = bannerOrder
+    ? bannerOrder.items.filter((i) => i.needsPersonalization)
+    : [];
 
-  // Ocultar automáticamente el banner de compra exitosa después de 8 segundos (salvo si trae descarga directa)
+  // Ocultar automáticamente el banner de compra exitosa después de 8 segundos (salvo si trae descarga o personalización pendiente)
   useEffect(() => {
-    if (bannerState !== "success" || bannerDigitalItems.length > 0) return;
+    if (
+      bannerState !== "success" ||
+      bannerDigitalItems.length > 0 ||
+      bannerPendingZodiacItems.length > 0
+    ) {
+      return;
+    }
     const timer = setTimeout(() => {
       setBannerState("none");
     }, 8000);
     return () => clearTimeout(timer);
-  }, [bannerState, bannerDigitalItems.length]);
+  }, [bannerState, bannerDigitalItems.length, bannerPendingZodiacItems.length]);
 
   const handleGoogleSignIn = async () => {
     setSigningIn(true);
@@ -538,67 +559,117 @@ function OrdersContent() {
                 {/* Productos */}
                 <div className="divide-y divide-slate-100 px-4 sm:px-5">
                   {order.items.map((item) => {
+                    const isPaidOrder = ["PAID", "SHIPPED", "DELIVERED"].includes(
+                      order.status
+                    );
                     const canDownload =
-                      item.isDigital &&
-                      item.hasDigitalFile &&
-                      ["PAID", "SHIPPED", "DELIVERED"].includes(order.status);
+                      item.isDigital && item.hasDigitalFile && isPaidOrder;
+                    const showZodiacForm =
+                      Boolean(item.needsPersonalization) && isPaidOrder;
 
                     return (
-                      <div
-                        key={item.id}
-                        className="flex flex-col gap-2.5 py-3.5 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3"
-                      >
-                        <div className="flex items-center justify-between gap-3 sm:justify-start">
-                          <div className="flex min-w-0 items-center gap-3">
-                            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
-                              {item.productImage ? (
-                                <img
-                                  src={item.productImage}
-                                  alt={item.productName}
-                                  className="h-full w-full object-contain p-1"
-                                />
-                              ) : (
-                                <Package className="h-5 w-5 text-slate-400" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="truncate font-medium text-slate-950">
-                                  {item.productName}
-                                </p>
-                                {item.isDigital && (
-                                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
-                                    <FileText className="h-2.5 w-2.5" />
-                                    PDF
-                                  </span>
+                      <div key={item.id} className="py-3.5 text-sm">
+                        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                          <div className="flex items-center justify-between gap-3 sm:justify-start">
+                            <div className="flex min-w-0 items-center gap-3">
+                              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200/70 bg-slate-50">
+                                {item.productImage ? (
+                                  <img
+                                    src={item.productImage}
+                                    alt={item.productName}
+                                    className="h-full w-full object-contain p-1"
+                                  />
+                                ) : (
+                                  <Package className="h-5 w-5 text-slate-400" />
                                 )}
                               </div>
-                              <p className="text-xs text-slate-500">
-                                Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
-                              </p>
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate font-medium text-slate-950">
+                                    {item.productName}
+                                  </p>
+                                  {item.digitalType === "ZODIAC_PDF" ? (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[10px] font-bold text-violet-700">
+                                      <Sparkles className="h-2.5 w-2.5" />
+                                      {item.customData?.zodiacName
+                                        ? `PDF · ${item.customData.zodiacName}`
+                                        : "PDF Personalizado"}
+                                    </span>
+                                  ) : item.isDigital ? (
+                                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
+                                      <FileText className="h-2.5 w-2.5" />
+                                      PDF
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <p className="text-xs text-slate-500">
+                                  Cantidad: {item.quantity} × {formatUsd(item.unitPrice)}
+                                  {item.customData?.recipientName && (
+                                    <span className="ml-1.5 font-medium text-violet-700">
+                                      · Para: {item.customData.recipientName}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
                             </div>
+
+                            <p className="shrink-0 font-semibold text-slate-900 sm:hidden">
+                              {formatUsd(item.unitPrice * item.quantity)}
+                            </p>
                           </div>
 
-                          <p className="shrink-0 font-semibold text-slate-900 sm:hidden">
-                            {formatUsd(item.unitPrice * item.quantity)}
-                          </p>
+                          <div className="flex items-center gap-3">
+                            {canDownload && (
+                              <a
+                                href={`/api/orders/${order.id}/download/${item.productId}`}
+                                download={item.digitalFileName || `${item.productName}.pdf`}
+                                className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 sm:w-auto sm:py-1.5"
+                              >
+                                <Download className="h-3.5 w-3.5" />
+                                {item.customData?.zodiacName
+                                  ? `Descargar PDF (${item.customData.zodiacName})`
+                                  : "Descargar PDF"}
+                              </a>
+                            )}
+                            <p className="hidden shrink-0 font-semibold text-slate-900 sm:block">
+                              {formatUsd(item.unitPrice * item.quantity)}
+                            </p>
+                          </div>
                         </div>
 
-                        <div className="flex items-center gap-3">
-                          {canDownload && (
-                            <a
-                              href={`/api/orders/${order.id}/download/${item.productId}`}
-                              download={item.digitalFileName || `${item.productName}.pdf`}
-                              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 sm:w-auto sm:py-1.5"
-                            >
-                              <Download className="h-3.5 w-3.5" />
-                              Descargar PDF
-                            </a>
-                          )}
-                          <p className="hidden shrink-0 font-semibold text-slate-900 sm:block">
-                            {formatUsd(item.unitPrice * item.quantity)}
-                          </p>
-                        </div>
+                        {showZodiacForm && (
+                          <div className="mt-3.5">
+                            <ZodiacPersonalizationCard
+                              orderId={order.id}
+                              productId={item.productId}
+                              productName={item.productName}
+                              defaultName={auth.currentUser?.displayName || ""}
+                              defaultEmail={auth.currentUser?.email || ""}
+                              onCompleted={({ customData }) => {
+                                setOrders((prev) =>
+                                  prev.map((o) =>
+                                    o.id !== order.id
+                                      ? o
+                                      : {
+                                          ...o,
+                                          items: o.items.map((it) =>
+                                            it.id !== item.id
+                                              ? it
+                                              : {
+                                                  ...it,
+                                                  needsPersonalization: false,
+                                                  hasDigitalFile: true,
+                                                  digitalFileName: customData.fileName,
+                                                  customData,
+                                                }
+                                          ),
+                                        }
+                                  )
+                                );
+                              }}
+                            />
+                          </div>
+                        )}
                       </div>
                     );
                   })}

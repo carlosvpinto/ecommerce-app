@@ -543,3 +543,88 @@ export async function sendPromotionalEmail(
 
   return true;
 }
+
+export interface SendPersonalizedZodiacPdfEmailInput {
+  orderId: string;
+  toEmail: string;
+  recipientName: string;
+  birthDate: string;
+  zodiacName: string;
+  zodiacElement: string;
+  forecastYear: number;
+  productName: string;
+  pdfBuffer: Buffer;
+  pdfFileName: string;
+}
+
+export async function sendPersonalizedZodiacPdfEmail(
+  input: SendPersonalizedZodiacPdfEmailInput
+): Promise<boolean> {
+  const storeName = process.env.STORE_NAME || "MiTienda";
+
+  if (!isEmailConfigured() || !input.toEmail) {
+    console.warn("Correo no configurado; se omite envío del PDF zodiacal.");
+    return false;
+  }
+
+  const shortId = input.orderId.slice(-8).toUpperCase();
+  const safeName = escapeHtml(input.recipientName);
+  const safeSign = escapeHtml(input.zodiacName);
+  const safeElement = escapeHtml(input.zodiacElement);
+  const safeProduct = escapeHtml(input.productName);
+  const safeStore = escapeHtml(storeName);
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;background:#f8fafc;">
+      <div style="background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+        <div style="background:linear-gradient(135deg,#0f172a,#312e81);padding:26px;color:#ffffff;text-align:center;">
+          <span style="display:inline-block;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,0.14);color:#fde68a;font-size:11px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;">
+            Edición Personalizada ${input.forecastYear} · ${safeSign}
+          </span>
+          <h2 style="margin:14px 0 6px;font-size:22px;line-height:1.3;color:#ffffff;">
+            ¡Tu Guía Zodiacal está lista, ${safeName}!
+          </h2>
+          <p style="margin:0;font-size:13px;color:#cbd5e1;">
+            ${safeProduct}
+          </p>
+        </div>
+
+        <div style="padding:24px;color:#0f172a;">
+          <p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:#334155;">
+            Hola <strong>${safeName}</strong>, hemos generado tu pronóstico astrológico mes por mes (Enero a Diciembre ${input.forecastYear}) especialmente para tu signo <strong>${safeSign}</strong>.
+          </p>
+
+          <div style="margin:18px 0;padding:14px 16px;background:#eef2ff;border:1px solid #c7d2fe;border-radius:12px;font-size:13px;color:#1e1b4b;">
+            <p style="margin:3px 0;"><strong>Signo zodiacal:</strong> ${safeSign} (Elemento ${safeElement})</p>
+            <p style="margin:3px 0;"><strong>Fecha de nacimiento:</strong> ${escapeHtml(input.birthDate)}</p>
+            <p style="margin:3px 0;"><strong>Archivo adjunto:</strong> ${escapeHtml(input.pdfFileName)}</p>
+            <p style="margin:3px 0;"><strong>Orden:</strong> #${shortId}</p>
+          </div>
+
+          <p style="margin:0;font-size:13px;line-height:1.6;color:#475569;">
+            Encontrarás tu <strong>PDF personalizado adjunto en este correo</strong>. También podrás volver a descargarlo en cualquier momento desde la sección <strong>"Mis Compras"</strong> en ${safeStore}.
+          </p>
+        </div>
+      </div>
+
+      <p style="margin:16px 0 0;text-align:center;font-size:11px;color:#64748b;">
+        Gracias por tu compra en ${safeStore}.
+      </p>
+    </div>
+  `;
+
+  await deliverEmail({
+    to: input.toEmail,
+    subject: `Tu Pronóstico Zodiacal ${input.forecastYear} (${input.zodiacName}) - ${storeName}`,
+    html,
+    attachments: [
+      {
+        filename: input.pdfFileName,
+        content: input.pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+  });
+
+  return true;
+}

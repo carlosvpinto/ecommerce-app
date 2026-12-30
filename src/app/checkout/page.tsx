@@ -6,6 +6,7 @@ import { onAuthStateChanged, type User } from "firebase/auth";
 import { auth } from "@/lib/firebase/client";
 import { ensureServerSession, loginWithGoogle } from "@/modules/auth/auth.service";
 import { Navbar } from "@/components/layout/Navbar";
+import { ZodiacPersonalizationCard } from "@/components/shop/ZodiacPersonalizationCard";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { formatUsd, formatVes } from "@/lib/format";
 import { useExchangeRate } from "@/lib/useExchangeRate";
@@ -187,6 +188,11 @@ export default function CheckoutPage() {
       fileName: string;
       downloadUrl: string;
     }[];
+    personalizableItems?: {
+      productId: string;
+      name: string;
+      digitalType: string;
+    }[];
   } | null>(null);
 
   const payloadItems = items.map((i) => ({
@@ -353,6 +359,9 @@ export default function CheckoutPage() {
           bankReference: data.bankReference,
           digitalDownloads: Array.isArray(data.digitalDownloads)
             ? data.digitalDownloads
+            : [],
+          personalizableItems: Array.isArray(data.personalizableItems)
+            ? data.personalizableItems
             : [],
         });
       } else {
@@ -1082,17 +1091,27 @@ export default function CheckoutPage() {
       {/* Modal de Compra Exitosa */}
       {successModal?.open && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-          <div className="max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 text-center shadow-2xl sm:p-6">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="h-10 w-10" />
+          <div
+            className={`max-h-[90dvh] w-full overflow-y-auto rounded-2xl border border-slate-200/80 bg-white p-5 text-center shadow-2xl sm:p-6 ${
+              successModal.personalizableItems &&
+              successModal.personalizableItems.length > 0
+                ? "max-w-lg"
+                : "max-w-sm"
+            }`}
+          >
+            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-9 w-9" />
             </div>
-            <h2 className="mb-2 text-2xl font-bold text-slate-950">¡Compra Exitosa!</h2>
+            <h2 className="mb-1.5 text-2xl font-bold text-slate-950">¡Pago Verificado!</h2>
             <p className="mb-4 text-sm text-slate-500">
-              {successModal.digitalDownloads && successModal.digitalDownloads.length > 0
+              {successModal.personalizableItems &&
+              successModal.personalizableItems.length > 0
+                ? "Completa tu nombre y fecha de nacimiento para generar y enviarte tu PDF personalizado al instante."
+                : successModal.digitalDownloads && successModal.digitalDownloads.length > 0
                 ? "Tu pago ha sido verificado con Banco Mercantil. Ya puedes descargar tu archivo PDF y también te lo enviamos a tu correo."
                 : "Tu pago ha sido verificado con Banco Mercantil y tu dirección quedó guardada."}
             </p>
-            <div className="mb-5 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
+            <div className="mb-4 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
               <p>
                 Orden: <strong className="font-mono">#{successModal.orderId.slice(-8)}</strong>
               </p>
@@ -1100,6 +1119,23 @@ export default function CheckoutPage() {
                 Referencia: <strong className="font-mono">{successModal.bankReference}</strong>
               </p>
             </div>
+
+            {successModal.personalizableItems &&
+              successModal.personalizableItems.length > 0 && (
+                <div className="mb-4 space-y-3">
+                  {successModal.personalizableItems.map((item) => (
+                    <ZodiacPersonalizationCard
+                      key={item.productId}
+                      orderId={successModal.orderId}
+                      productId={item.productId}
+                      productName={item.name}
+                      defaultName={payerName || currentUser?.displayName || ""}
+                      defaultEmail={payerEmail || currentUser?.email || ""}
+                    />
+                  ))}
+                </div>
+              )}
+
             {successModal.digitalDownloads && successModal.digitalDownloads.length > 0 && (
               <div className="mb-4 space-y-2">
                 {successModal.digitalDownloads.map((dl) => (

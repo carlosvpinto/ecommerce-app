@@ -204,12 +204,22 @@ export async function POST(req: NextRequest) {
     });
 
     const digitalDownloads = dbProducts
-      .filter((p) => p.isDigital && p.digitalFileUrl)
+      .filter(
+        (p) => p.isDigital && p.digitalType !== "ZODIAC_PDF" && p.digitalFileUrl
+      )
       .map((p) => ({
         productId: p.id,
         name: p.name,
         fileName: p.digitalFileName || `${p.name}.pdf`,
         downloadUrl: `/api/orders/${order.id}/download/${p.id}`,
+      }));
+
+    const personalizableItems = dbProducts
+      .filter((p) => p.isDigital && p.digitalType === "ZODIAC_PDF")
+      .map((p) => ({
+        productId: p.id,
+        name: p.name,
+        digitalType: p.digitalType,
       }));
 
     return NextResponse.json({
@@ -218,6 +228,7 @@ export async function POST(req: NextRequest) {
       bankReference: verification.bankReference,
       message: verification.message,
       digitalDownloads,
+      personalizableItems,
     });
   } catch (error: unknown) {
     if (

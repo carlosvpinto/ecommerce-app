@@ -35,6 +35,7 @@ async function ProductGrid() {
             imageUrl: p.imageUrl,
             images: p.images,
             isDigital: p.isDigital,
+            digitalType: p.digitalType,
           }}
         />
       ))}

@@ -1,10 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getAuthenticatedUser } from "@/modules/auth/server-session";
+import { generatePersonalizedZodiacPdf } from "@/lib/zodiac/generate-zodiac-pdf";
 
 const PAID_STATUSES = new Set(["PAID", "SHIPPED", "DELIVERED"]);
 
-function sanitizePdfFilename(rawName: string | null | undefined, fallbackName: string): string {
+function sanitizePdfFilename(
+  rawName: string | null | undefined,
+  fallbackName: string
+): string {
   const base = (rawName || fallbackName || "producto-digital")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -13,6 +17,12 @@ function sanitizePdfFilename(rawName: string | null | undefined, fallbackName: s
 
   const ensured = base.length > 0 ? base : "producto-digital";
   return ensured.toLowerCase().endsWith(".pdf") ? ensured : `${ensured}.pdf`;
+}
+
+interface ZodiacCustomData {
+  recipientName?: string;
+  birthDate?: string;
+  forecastYear?: number;
 }
 
 export async function GET(
@@ -44,6 +54,7 @@ export async function GET(
                 id: true,
                 name: true,
                 isDigital: true,
+                digitalType: true,
                 digitalFileUrl: true,
                 digitalFileName: true,
               },
@@ -68,7 +79,49 @@ export async function GET(
     }
 
     const item = order.items[0];
-    if (!item || !item.product.isDigital || !item.product.digitalFileUrl) {
+    if (!item || !item.product.isDigital) {
+      return NextResponse.json(
+        { error: "Este producto no tiene un archivo PDF descargable." },
+        { status: 404 }
+      );
+    }
+
+    // Caso 1: PDF personalizado por signo zodiacal generado dinámicamente
+    if (item.product.digitalType === "ZODIAC_PDF") {
+      const custom = (item.customData || null) as ZodiacCustomData | null;
+      if (!custom?.recipientName || !custom?.birthDate) {
+        return NextResponse.json(
+          {
+            error:
+              "Primero debes ingresar tu nombre y fecha de nacimiento para generar tu PDF personalizado.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const generated = await generatePersonalizedZodiacPdf({
+        recipientName: custom.recipientName,
+        birthDate: custom.birthDate,
+        forecastYear: custom.forecastYear,
+        productTitle: item.product.name,
+      });
+
+      const filename = sanitizePdfFilename(generated.fileName, item.product.name);
+      const bodyBytes = new Uint8Array(generated.buffer);
+
+      return new NextResponse(bodyBytes, {
+        status: 200,
+        headers: {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Content-Length": String(bodyBytes.byteLength),
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+
+    // Caso 2: PDF estático subido en Firebase Storage
+    if (!item.product.digitalFileUrl) {
       return NextResponse.json(
         { error: "Este producto no tiene un archivo PDF descargable." },
         { status: 404 }

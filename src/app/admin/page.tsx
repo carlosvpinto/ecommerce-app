@@ -30,6 +30,7 @@ import {
   Send,
   FileText,
   Users,
+  Sparkles,
 } from "lucide-react";
 
 interface Product {
@@ -42,6 +43,7 @@ interface Product {
   imageUrl: string | null;
   images: string[];
   isDigital: boolean;
+  digitalType?: string;
   digitalFileUrl: string | null;
   digitalFileName: string | null;
   active: boolean;
@@ -120,6 +122,7 @@ export default function AdminDashboardPage() {
   // Estado de edición de producto
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isDigital, setIsDigital] = useState(false);
+  const [digitalType, setDigitalType] = useState<"STATIC_PDF" | "ZODIAC_PDF">("STATIC_PDF");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [price, setPrice] = useState("");
@@ -206,6 +209,7 @@ export default function AdminDashboardPage() {
   const resetForm = () => {
     setEditingId(null);
     setIsDigital(false);
+    setDigitalType("STATIC_PDF");
     setName("");
     setDescription("");
     setPrice("");
@@ -224,6 +228,9 @@ export default function AdminDashboardPage() {
   const startEditing = (product: Product) => {
     setEditingId(product.id);
     setIsDigital(Boolean(product.isDigital));
+    setDigitalType(
+      product.digitalType === "ZODIAC_PDF" ? "ZODIAC_PDF" : "STATIC_PDF"
+    );
     setName(product.name);
     setDescription(product.description || "");
     setPrice(String(product.price));
@@ -302,7 +309,7 @@ export default function AdminDashboardPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isDigital && !pdfFile && !existingPdfUrl) {
+    if (isDigital && digitalType === "STATIC_PDF" && !pdfFile && !existingPdfUrl) {
       alert("Por favor sube el archivo PDF del producto digital.");
       return;
     }
@@ -329,10 +336,11 @@ export default function AdminDashboardPage() {
         }
       }
 
-      let finalPdfUrl: string | null = isDigital ? existingPdfUrl : null;
-      let finalPdfName: string | null = isDigital ? existingPdfName : null;
+      const isStaticPdf = isDigital && digitalType === "STATIC_PDF";
+      let finalPdfUrl: string | null = isStaticPdf ? existingPdfUrl : null;
+      let finalPdfName: string | null = isStaticPdf ? existingPdfName : null;
 
-      if (isDigital && pdfFile) {
+      if (isStaticPdf && pdfFile) {
         setUploadStatus("Subiendo archivo PDF...");
         const cleanPdfName = pdfFile.name.replace(/[^a-zA-Z0-9._-]/g, "_");
         const pdfStorageRef = ref(
@@ -355,6 +363,7 @@ export default function AdminDashboardPage() {
         stock: isDigital ? 999 : parseInt(stock, 10),
         images: finalUrls,
         isDigital,
+        digitalType: isDigital ? digitalType : "STATIC_PDF",
         digitalFileUrl: finalPdfUrl,
         digitalFileName: finalPdfName,
       };
@@ -635,33 +644,53 @@ export default function AdminDashboardPage() {
                   <label className="mb-1.5 block text-xs font-medium text-slate-700">
                     Tipo de Producto
                   </label>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1">
+                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
                     <button
                       type="button"
-                      onClick={() => setIsDigital(false)}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
+                      onClick={() => {
+                        setIsDigital(false);
+                        setDigitalType("STATIC_PDF");
+                      }}
+                      className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition ${
                         !isDigital
                           ? "bg-white text-slate-950 shadow-xs"
                           : "text-slate-600 hover:text-slate-950"
                       }`}
                     >
-                      <Package className="h-3.5 w-3.5" />
+                      <Package className="h-3.5 w-3.5 shrink-0" />
                       Físico
                     </button>
                     <button
                       type="button"
                       onClick={() => {
                         setIsDigital(true);
+                        setDigitalType("STATIC_PDF");
                         setStock("999");
                       }}
-                      className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition ${
-                        isDigital
+                      className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition ${
+                        isDigital && digitalType === "STATIC_PDF"
                           ? "bg-indigo-600 text-white shadow-xs"
                           : "text-slate-600 hover:text-slate-950"
                       }`}
                     >
-                      <FileText className="h-3.5 w-3.5" />
-                      Digital (PDF)
+                      <FileText className="h-3.5 w-3.5 shrink-0" />
+                      PDF Fijo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDigital(true);
+                        setDigitalType("ZODIAC_PDF");
+                        setStock("999");
+                      }}
+                      className={`flex items-center justify-center gap-1 rounded-lg py-2 text-[11px] font-semibold transition ${
+                        isDigital && digitalType === "ZODIAC_PDF"
+                          ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-950"
+                      }`}
+                    >
+                      <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                      Zodiacal
                     </button>
                   </div>
                 </div>
@@ -719,8 +748,26 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
 
-                {/* Cargador de archivo PDF (solo si es digital) */}
-                {isDigital && (
+                {/* Cargador de PDF o info de generación automática zodiacal */}
+                {isDigital && digitalType === "ZODIAC_PDF" ? (
+                  <div className="rounded-xl border border-violet-200 bg-violet-50/70 p-3.5 text-xs text-violet-950">
+                    <div className="flex items-start gap-2">
+                      <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-violet-600" />
+                      <div>
+                        <p className="font-bold text-violet-900">
+                          PDF Zodiacal Personalizado Automático
+                        </p>
+                        <p className="mt-1 leading-relaxed text-violet-800">
+                          No necesitas subir ningún PDF. Al verificarse el pago, la tienda
+                          pedirá al cliente su <strong>Nombre</strong> y{" "}
+                          <strong>Fecha de nacimiento</strong>, calculará su signo zodiacal y
+                          generará + enviará por correo un PDF de 8 páginas con su pronóstico mes
+                          por mes (Enero a Diciembre).
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                ) : isDigital && (
                   <div>
                     <label className="mb-1.5 block text-xs font-medium text-slate-700">
                       Archivo PDF descargable *

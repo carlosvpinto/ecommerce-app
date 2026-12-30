@@ -2,7 +2,15 @@
 
 import { useRef, useState } from "react";
 import { formatUsd, formatVes } from "@/lib/format";
-import { Plus, Check, ChevronLeft, ChevronRight, ImageOff, FileText } from "lucide-react";
+import {
+  Plus,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  ImageOff,
+  FileText,
+  Sparkles,
+} from "lucide-react";
 import { useCartStore } from "@/modules/cart/cart.store";
 import { flyToCart } from "@/lib/flyToCart";
 import { useExchangeRate } from "@/lib/useExchangeRate";
@@ -18,6 +26,7 @@ interface ProductProps {
     imageUrl: string | null;
     images?: string[];
     isDigital?: boolean;
+    digitalType?: string;
   };
 }
 
@@ -93,7 +102,12 @@ export function ProductCard({ product }: ProductProps) {
           className="group relative mb-3.5 flex h-48 select-none items-center justify-center overflow-hidden rounded-xl border border-slate-100 bg-gradient-to-b from-slate-50 to-slate-100/70 p-3 text-slate-400 sm:mb-4 sm:h-56"
         >
           {/* Etiqueta de tipo digital o stock */}
-          {product.isDigital ? (
+          {product.isDigital && product.digitalType === "ZODIAC_PDF" ? (
+            <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 backdrop-blur-sm">
+              <Sparkles className="h-3 w-3" />
+              PDF Personalizado
+            </span>
+          ) : product.isDigital ? (
             <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 backdrop-blur-sm">
               <FileText className="h-3 w-3" />
               PDF Digital

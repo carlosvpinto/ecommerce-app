@@ -79,6 +79,7 @@ model Product {
   imageUrl        String?
   images          String[]    @default([])
   isDigital       Boolean     @default(false)
+  digitalType     String      @default("STATIC_PDF")
   digitalFileUrl  String?
   digitalFileName String?
   active          Boolean     @default(true)
@@ -111,13 +112,14 @@ model Order {
 }
 
 model OrderItem {
-  id        String  @id @default(cuid())
-  orderId   String
-  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  productId String
-  product   Product @relation(fields: [productId], references: [id])
-  quantity  Int
-  unitPrice Decimal @db.Decimal(10, 2)
+  id         String  @id @default(cuid())
+  orderId    String
+  order      Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product @relation(fields: [productId], references: [id])
+  quantity   Int
+  unitPrice  Decimal @db.Decimal(10, 2)
+  customData Json?
 }
 
 model PaymentTransaction {
