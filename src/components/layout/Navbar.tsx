@@ -68,6 +68,12 @@ export function Navbar() {
           <span>
             Mi<span className="text-indigo-600">Tienda</span>
           </span>
+          {process.env.NODE_ENV !== "production" &&
+            process.env.NEXT_PUBLIC_DB_TARGET === "prod" && (
+              <span className="rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-amber-800">
+                BD Render
+              </span>
+            )}
         </Link>
 
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">

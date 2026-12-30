@@ -7,8 +7,19 @@ const globalForPrisma = globalThis as unknown as {
   pgPool: Pool | undefined;
 };
 
-const connectionString = process.env.DATABASE_URL || "";
+const useProdDb = process.env.DB_TARGET === "prod";
+const connectionString = useProdDb
+  ? process.env.DATABASE_URL_PROD || ""
+  : process.env.DATABASE_URL || "";
+
+if (useProdDb && !connectionString) {
+  throw new Error(
+    "DB_TARGET=prod requiere configurar DATABASE_URL_PROD en .env.local (External Database URL de Render)."
+  );
+}
+
 const requiresSsl =
+  useProdDb ||
   process.env.DATABASE_SSL === "true" ||
   connectionString.includes("sslmode=require") ||
   connectionString.includes(".render.com");
