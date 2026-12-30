@@ -105,12 +105,12 @@ export function ProductCard({ product }: ProductProps) {
           {product.isDigital && product.digitalType === "ZODIAC_PDF" ? (
             <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-violet-200 bg-violet-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-violet-700 backdrop-blur-sm">
               <Sparkles className="h-3 w-3" />
-              PDF Personalizado
+              Digital Personalizado
             </span>
           ) : product.isDigital ? (
             <span className="absolute left-2.5 top-2.5 z-10 inline-flex items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50/95 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700 backdrop-blur-sm">
               <FileText className="h-3 w-3" />
-              PDF Digital
+              Producto Digital
             </span>
           ) : product.stock <= 0 ? (
             <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-slate-900/85 px-2.5 py-0.5 text-[11px] font-semibold text-white backdrop-blur-sm">

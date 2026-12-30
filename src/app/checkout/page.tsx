@@ -490,7 +490,7 @@ export default function CheckoutPage() {
                           {item.isDigital && (
                             <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700">
                               <FileText className="h-2.5 w-2.5" />
-                              PDF
+                              Digital
                             </span>
                           )}
                         </div>
@@ -560,13 +560,13 @@ export default function CheckoutPage() {
                     </span>
                     <div>
                       <h2 className="text-base font-semibold text-slate-950">
-                        Entrega Digital Inmediata (PDF)
+                        Entrega Digital Inmediata
                       </h2>
                       <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                        Este pedido solo contiene productos digitales en PDF, por lo que no
-                        necesitas ingresar dirección física. Al verificarse tu pago podrás{" "}
-                        <strong>descargar el archivo al instante</strong> y también lo recibirás
-                        adjunto en tu correo electrónico.
+                        Este pedido solo contiene productos digitales, por lo que no necesitas
+                        ingresar dirección física. Al verificarse tu pago podrás{" "}
+                        <strong>descargar tu producto al instante</strong> y también lo recibirás
+                        en tu correo electrónico.
                       </p>
                     </div>
                   </div>

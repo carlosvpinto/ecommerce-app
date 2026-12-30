@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { onAuthStateChanged } from "firebase/auth";
 import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
-import { storage } from "@/lib/firebase/client";
+import { auth, storage } from "@/lib/firebase/client";
+import { ensureServerSession, loginWithGoogle } from "@/modules/auth/auth.service";
 import { Navbar } from "@/components/layout/Navbar";
 import {
   UsersPromotionsTab,
@@ -146,31 +148,40 @@ export default function AdminDashboardPage() {
 
   const fetchData = async () => {
     setLoading(true);
-    const [prodRes, ordRes, usersRes] = await Promise.all([
-      fetch("/api/admin/products"),
-      fetch("/api/admin/orders"),
-      fetch("/api/admin/users"),
-    ]);
+    setUnauthorized(false);
+    try {
+      const [prodRes, ordRes, usersRes] = await Promise.all([
+        fetch("/api/admin/products"),
+        fetch("/api/admin/orders"),
+        fetch("/api/admin/users"),
+      ]);
 
-    if (prodRes.status === 403 || ordRes.status === 403 || usersRes.status === 403) {
+      if (
+        [401, 403].includes(prodRes.status) ||
+        [401, 403].includes(ordRes.status) ||
+        [401, 403].includes(usersRes.status)
+      ) {
+        setUnauthorized(true);
+        return;
+      }
+
+      if (prodRes.ok) {
+        setProducts(await prodRes.json());
+      }
+      if (ordRes.ok) {
+        setOrders(await ordRes.json());
+      }
+      if (usersRes.ok) {
+        const usersData = await usersRes.json();
+        setUsers(usersData.users || []);
+        if (usersData.stats) setUserStats(usersData.stats);
+        setCampaigns(usersData.campaigns || []);
+      }
+    } catch {
       setUnauthorized(true);
+    } finally {
       setLoading(false);
-      return;
     }
-
-    if (prodRes.ok) {
-      setProducts(await prodRes.json());
-    }
-    if (ordRes.ok) {
-      setOrders(await ordRes.json());
-    }
-    if (usersRes.ok) {
-      const usersData = await usersRes.json();
-      setUsers(usersData.users || []);
-      if (usersData.stats) setUserStats(usersData.stats);
-      setCampaigns(usersData.campaigns || []);
-    }
-    setLoading(false);
   };
 
   const handleToggleUserOptIn = async (userId: string, nextValue: boolean) => {
@@ -198,7 +209,13 @@ export default function AdminDashboardPage() {
   };
 
   useEffect(() => {
-    fetchData();
+    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (firebaseUser) {
+        await ensureServerSession(firebaseUser);
+      }
+      await fetchData();
+    });
+    return () => unsubscribe();
   }, []);
 
   const showToast = (msg: string) => {
@@ -615,8 +632,23 @@ export default function AdminDashboardPage() {
           <p className="text-slate-500">Verificando permisos y cargando datos...</p>
         ) : unauthorized ? (
           <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
-            Acceso denegado. Inicia sesión con el correo configurado en{" "}
-            <code className="font-mono">ADMIN_EMAILS</code>.
+            <p>
+              Acceso denegado. Inicia sesión con el correo configurado en{" "}
+              <code className="font-mono">ADMIN_EMAILS</code>.
+            </p>
+            <button
+              type="button"
+              onClick={async () => {
+                const user = await loginWithGoogle();
+                if (user) {
+                  await ensureServerSession(user, true);
+                  await fetchData();
+                }
+              }}
+              className="mt-4 rounded-xl bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-600"
+            >
+              Iniciar sesión con Google
+            </button>
           </div>
         ) : activeTab === "PRODUCTS" ? (
           <div className="grid gap-8 lg:grid-cols-3">
